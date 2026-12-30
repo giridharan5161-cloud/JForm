@@ -7,6 +7,7 @@ require("dotenv").config();
 const path = require("path");
 const crypto = require("crypto");
 const express = require("express");
+const nodemailer = require("nodemailer");
 const { db, logAudit } = require("./db");
 
 const app = express();
@@ -494,7 +495,36 @@ app.put("/api/settings/:key", requireAuth, (req, res) => {
     logAudit(req.user.email, "Updated Green API WhatsApp settings", "Security", clientIp(req));
     return res.json({ ok: true });
   }
+  if (k === "smtp") {
+    if (req.user.role !== "admin") return res.status(403).json({ error: "Only Administrators can update SMTP settings" });
+    writeSetting("smtp", val || {});
+    logAudit(req.user.email, "Updated Email SMTP settings", "Security", clientIp(req));
+    return res.json({ ok: true });
+  }
   return res.status(400).json({ error: "Unknown settings key" });
+});
+
+app.get("/api/green-api/groups", requireAuth, async (req, res) => {
+  const savedGreen = readSetting("green_api", {}) || {};
+  const inst = savedGreen.instanceId || process.env.GREEN_API_INSTANCE || "";
+  const tok = savedGreen.token || process.env.GREEN_API_TOKEN || "";
+  if (!inst || !tok) {
+    return res.status(400).json({ error: "Green API Instance ID and API Token are not configured in Account → Security (or server/.env)." });
+  }
+  try {
+    const r = await fetch(`https://api.green-api.com/waInstance${encodeURIComponent(inst)}/getChats/${encodeURIComponent(tok)}`);
+    if (!r.ok) {
+      return res.status(502).json({ error: `Green API returned HTTP ${r.status}` });
+    }
+    const chats = await r.json();
+    const groups = (Array.isArray(chats) ? chats : [])
+      .filter((c) => c && typeof c.id === "string" && c.id.endsWith("@g.us"))
+      .map((c) => ({ id: c.id, name: c.name || c.id }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    return res.json({ groups });
+  } catch (err) {
+    return res.status(502).json({ error: err.message || "Failed to contact Green API" });
+  }
 });
 
 // ---------- SUBMISSIONS + OPTIONAL GREEN API FORWARD ----------
@@ -514,11 +544,15 @@ app.post("/api/public/forms/:id/submit", async (req, res) => {
   db.prepare(`UPDATE forms SET submissions_count = submissions_count + 1, updated_at = ? WHERE id = ?`).run(Date.now(), form.id);
   logAudit("public", `Form submission on "${form.title}"`, "Submissions", clientIp(req));
 
-  // Server-side Green API forward (reads saved SQLite settings first, falls back to env vars)
+  // Server-side Green API forward (per-form override first, then global SQLite settings, then env vars)
   const savedGreen = readSetting("green_api", {}) || {};
   const inst = (savedGreen.autoSend && savedGreen.instanceId) || process.env.GREEN_API_INSTANCE || "";
   const tok = (savedGreen.autoSend && savedGreen.token) || process.env.GREEN_API_TOKEN || "";
-  const grp = (savedGreen.autoSend && savedGreen.groupId) || process.env.GREEN_API_GROUP_ID || "";
+  let grp = String(settings.whatsappGroupId || (savedGreen.autoSend && savedGreen.groupId) || process.env.GREEN_API_GROUP_ID || "").trim();
+  if (grp && !grp.includes("@")) {
+    const digits = grp.replace(/\D/g, "");
+    if (digits.length >= 10) grp = `${digits}@c.us`;
+  }
   let waStatus = "";
   if (inst && tok && grp) {
     try {
@@ -528,11 +562,46 @@ app.post("/api/public/forms/:id/submit", async (req, res) => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ chatId: grp, message: msg })
       });
-      waStatus = r.ok ? `WhatsApp group notified (${savedGreen.groupName || grp})` : "";
+      waStatus = r.ok
+        ? `WhatsApp notified (${settings.whatsappGroupId ? grp : (savedGreen.groupName || grp)})`
+        : "";
     } catch {}
   }
 
-  res.status(201).json({ id: subId, ok: true, submittedAt, waStatus });
+  // Server-side Email (Nodemailer / SMTP) auto-notify
+  const savedSmtp = readSetting("smtp", {}) || {};
+  const smtpHost = savedSmtp.host || process.env.SMTP_HOST || "";
+  const smtpPort = Number(savedSmtp.port || process.env.SMTP_PORT || 587);
+  const smtpUser = savedSmtp.user || process.env.SMTP_USER || "";
+  const smtpPass = savedSmtp.pass || process.env.SMTP_PASS || "";
+  const notifyTo = String(settings.notifyEmail || savedSmtp.toEmail || process.env.SMTP_TO || smtpUser || "").trim();
+  let emailStatus = "";
+  if (smtpHost && smtpUser && smtpPass && notifyTo) {
+    try {
+      const transporter = nodemailer.createTransport({
+        host: smtpHost,
+        port: smtpPort,
+        secure: smtpPort === 465,
+        auth: { user: smtpUser, pass: smtpPass }
+      });
+      const escHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+      const textBody = `New Submission: ${form.title}\nSubmitted At: ${submittedAt}\n\n` + entries.map((e) => `• ${e.label}: ${e.value}`).join("\n");
+      const htmlBody = `<h2>New Submission: ${escHtml(form.title)}</h2><p style="color:#64748b;font-size:13px">Submitted at ${escHtml(submittedAt)}</p><table style="border-collapse:collapse;width:100%;max-width:560px;font-family:sans-serif;font-size:14px">${entries.map((e) => `<tr><th style="text-align:left;padding:8px 10px;border:1px solid #cbd5e1;background:#f1f5f9">${escHtml(e.label)}</th><td style="padding:8px 10px;border:1px solid #cbd5e1">${escHtml(e.value)}</td></tr>`).join("")}</table>`;
+      await transporter.sendMail({
+        from: `"Chennai Techs Form" <${smtpUser}>`,
+        to: notifyTo,
+        subject: `New Submission: ${form.title}`,
+        text: textBody,
+        html: htmlBody
+      });
+      emailStatus = `Email notified (${notifyTo})`;
+      logAudit("public", `Email notification sent for "${form.title}" to ${notifyTo}`, "Submissions", clientIp(req));
+    } catch (err) {
+      emailStatus = `Email notification failed (${err.message || "SMTP error"})`;
+    }
+  }
+
+  res.status(201).json({ id: subId, ok: true, submittedAt, waStatus, emailStatus });
 });
 
 // ---------- AUDIT HISTORY (IP stripped for non-Admin!) ----------
