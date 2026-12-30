@@ -230,6 +230,23 @@ app.get("/api/history", requireAuth, (req, res) => {
   });
 });
 
+// Seed initial default Admin from server/.env when database has no users yet
+(function seedInitialAdmin() {
+  const adminEmail = String(process.env.DEFAULT_ADMIN_EMAIL || "").trim().toLowerCase();
+  const adminPass = String(process.env.DEFAULT_ADMIN_PASSWORD || "");
+  if (!adminEmail || !adminPass) return;
+  const count = db.prepare(`SELECT COUNT(*) AS c FROM users`).get().c;
+  if (count > 0) return;
+  const adminName = String(process.env.DEFAULT_ADMIN_NAME || "Administrator").trim();
+  const adminWa = String(process.env.DEFAULT_ADMIN_WHATSAPP || "0000000000");
+  db.prepare(`
+    INSERT INTO users (id, name, email, whatsapp_masked, password_hash, role, status, mfa_json, created_at)
+    VALUES (?, ?, ?, ?, ?, 'admin', 'approved', '{}', ?)
+  `).run("usr_admin_seed", adminName, adminEmail, maskPhone(adminWa), hashPassword(adminPass), new Date().toISOString());
+  logAudit("system", `Seeded default Admin (${adminEmail})`, "Auth", "127.0.0.1");
+  console.log(`Seeded default Admin account: ${adminEmail}`);
+})();
+
 // Serve static frontend files
 app.use(express.static(ROOT_DIR));
 

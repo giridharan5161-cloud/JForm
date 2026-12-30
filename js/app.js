@@ -194,6 +194,7 @@
       const outBtn = menu.querySelector("#acct-menu-logout");
       if (outBtn) outBtn.onclick = () => {
         menu.classList.remove("is-open");
+        try { sessionStorage.removeItem("jf_auth_token"); } catch {}
         Store.update({ user: null });
         showToast("Signed out of workspace");
         applyAuthGate(false);
@@ -1513,13 +1514,21 @@
     const forgotBtn = backdrop.querySelector("#forgot-pw-btn");
     if (forgotBtn) forgotBtn.onclick = () => openAuthModal("reset", isLocked);
 
-    backdrop.querySelector("#auth-form").onsubmit = (e) => {
+    backdrop.querySelector("#auth-form").onsubmit = async (e) => {
       e.preventDefault();
       const errEl = backdrop.querySelector("#auth-error");
       errEl.style.display = "none";
 
       const email = backdrop.querySelector("#auth-email").value.trim().toLowerCase();
       const pw = backdrop.querySelector("#auth-pw").value;
+
+      const sha256Hex = async (txt) => {
+        if (window.crypto && window.crypto.subtle) {
+          const buf = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(txt));
+          return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+        }
+        return "";
+      };
 
       if (isSignup) {
         const name = backdrop.querySelector("#auth-name").value.trim();
@@ -1537,64 +1546,128 @@
           return;
         }
 
-        const users = loadRegisteredUsers();
-        if (users.some((u) => u.email === email)) {
-          errEl.textContent = "An account with this email is already registered.";
-          errEl.style.display = "block";
-          return;
+        // 1. Try real Node.js + SQLite backend first
+        let backendHandled = false;
+        let createdStatus = "pending";
+        let masked = maskPhone(whatsappRaw);
+        try {
+          const resp = await fetch("/api/auth/signup", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name, email, whatsapp: whatsappRaw, password: pw })
+          });
+          if (resp.status !== 404 && resp.status !== 405) {
+            backendHandled = true;
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok) {
+              errEl.textContent = data.error || "Registration failed.";
+              errEl.style.display = "block";
+              return;
+            }
+            createdStatus = data.status || "pending";
+            masked = data.whatsappMasked || masked;
+          }
+        } catch {}
+
+        // 2. Fallback only when no backend API exists (stores SHA-256 hash — NEVER plaintext)
+        if (!backendHandled) {
+          const users = loadRegisteredUsers();
+          if (users.some((u) => u.email === email)) {
+            errEl.textContent = "An account with this email is already registered.";
+            errEl.style.display = "block";
+            return;
+          }
+          const pwHash = await sha256Hex(pw);
+          createdStatus = users.length === 0 ? "approved" : "pending";
+          users.unshift({
+            id: "usr_" + Date.now(),
+            name,
+            email,
+            whatsappMasked: masked,
+            passwordHash: pwHash,
+            role: users.length === 0 ? "admin" : "user",
+            status: createdStatus,
+            createdAt: new Date().toLocaleString()
+          });
+          saveRegisteredUsers(users);
         }
 
-        const masked = maskPhone(whatsappRaw);
-        users.unshift({
-          id: "usr_" + Date.now(),
-          name,
-          email,
-          whatsappMasked: masked,
-          status: "pending",
-          createdAt: new Date().toLocaleString()
-        });
-        saveRegisteredUsers(users);
-
+        const isFirstAdmin = createdStatus === "approved";
         backdrop.innerHTML = `
           <div class="jf-dialog" style="max-width:440px" role="dialog" aria-modal="true">
             <div class="jf-dialog-header">
-              <h3>Registration Submitted</h3>
+              <h3>${isFirstAdmin ? "Admin Account Created" : "Registration Submitted"}</h3>
               <button type="button" class="modal-close-btn" style="position:static" id="dlg-close">${ui.close}</button>
             </div>
             <div class="jf-dialog-body" style="text-align:center;padding:24px 22px">
-              <div style="font-size:36px;margin-bottom:10px">⏳</div>
-              <strong style="font-size:15.5px;display:block;margin-bottom:8px;color:var(--ee-text)">Awaiting Administrator Approval</strong>
+              <div style="font-size:36px;margin-bottom:10px">${isFirstAdmin ? "✅" : "⏳"}</div>
+              <strong style="font-size:15.5px;display:block;margin-bottom:8px;color:var(--ee-text)">${isFirstAdmin ? "Ready to Log In as Administrator" : "Awaiting Administrator Approval"}</strong>
               <p style="font-size:13px;color:var(--ee-text-secondary);margin:0 0 10px">
-                Hi <strong>${esc(name)}</strong>, your registration for <strong>${esc(email)}</strong> (WhatsApp: <code>${esc(masked)}</code>) has been submitted.
+                Hi <strong>${esc(name)}</strong>, your registration for <strong>${esc(email)}</strong> (WhatsApp: <code>${esc(masked)}</code>) is saved${backendHandled ? " in SQLite" : ""}.
               </p>
-              <p style="font-size:12px;color:var(--ee-text-muted);margin:0 0 16px">You can start using the workspace once an Administrator approves your account in <strong>Account → Security</strong>.</p>
-              <button type="button" class="btn-navy" id="dlg-ok" style="height:38px;padding:0 22px;border-radius:8px;font-weight:600">Got It</button>
+              <button type="button" class="btn-navy" id="dlg-ok" style="height:38px;padding:0 22px;border-radius:8px;font-weight:600">Go to Log In</button>
             </div>
           </div>
         `;
-        backdrop.querySelector("#dlg-close").onclick = closeModal;
-        backdrop.querySelector("#dlg-ok").onclick = closeModal;
-        showToast("Registration sent for Admin approval");
+        backdrop.querySelector("#dlg-close").onclick = () => openAuthModal("login", isLocked);
+        backdrop.querySelector("#dlg-ok").onclick = () => openAuthModal("login", isLocked);
+        showToast(isFirstAdmin ? "First Admin account created!" : "Registration sent for Admin approval");
         return;
       }
 
-      // Login check against registered users
-      const users = loadRegisteredUsers();
-      const found = users.find((u) => u.email === email);
-      if (found && found.status === "pending") {
-        errEl.textContent = "Your account is still awaiting Administrator approval.";
-        errEl.style.display = "block";
-        return;
-      }
-      if (found && found.status === "inactive") {
-        errEl.textContent = "Your account is currently inactive. Contact an Administrator.";
-        errEl.style.display = "block";
-        return;
-      }
-      if (found && found.status === "rejected") {
-        errEl.textContent = "Your registration was declined by the Administrator.";
-        errEl.style.display = "block";
-        return;
+      // ---------- STRICT LOGIN (Real SQLite API first, strict hash check fallback) ----------
+      let found = null;
+      let backendHandled = false;
+      try {
+        const resp = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password: pw })
+        });
+        if (resp.status !== 404 && resp.status !== 405) {
+          backendHandled = true;
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            errEl.textContent = data.error || "Invalid email or password.";
+            errEl.style.display = "block";
+            return;
+          }
+          if (data.token) {
+            try { sessionStorage.setItem("jf_auth_token", data.token); } catch {}
+          }
+          found = data.user;
+        }
+      } catch {}
+
+      if (!backendHandled) {
+        const users = loadRegisteredUsers();
+        found = users.find((u) => u.email === email);
+        if (!found) {
+          errEl.textContent = "Invalid email or password. Account not found.";
+          errEl.style.display = "block";
+          return;
+        }
+        const pwHash = await sha256Hex(pw);
+        if (!found.passwordHash || found.passwordHash !== pwHash) {
+          errEl.textContent = "Invalid email or password.";
+          errEl.style.display = "block";
+          return;
+        }
+        if (found.status === "pending") {
+          errEl.textContent = "Your account is still awaiting Administrator approval.";
+          errEl.style.display = "block";
+          return;
+        }
+        if (found.status === "inactive") {
+          errEl.textContent = "Your account is currently inactive. Contact an Administrator.";
+          errEl.style.display = "block";
+          return;
+        }
+        if (found.status === "rejected") {
+          errEl.textContent = "Your registration was declined by the Administrator.";
+          errEl.style.display = "block";
+          return;
+        }
       }
 
       const name = (found && found.name) || email.split("@")[0];

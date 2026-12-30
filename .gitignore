@@ -12,6 +12,9 @@ server/data/*.db
 server/data/*.db-shm
 server/data/*.db-wal
 
+# Local reference files
+security-features.json
+
 # Logs & OS junk
 *.log
 .DS_Store
