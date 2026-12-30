@@ -150,7 +150,7 @@
 
   <script src="js/store.js"></script>
   <script>
-    (function () {
+    (async function () {
       const FORMS_KEY = "jf_builder_forms_v1";
       const SUBS_KEY = "jf_submissions_v1";
       const GREEN_KEY = "jf_green_api_v1";
@@ -162,19 +162,38 @@
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
       }[m]));
 
+      const card = document.getElementById("vf-card");
+      let form = null;
+      if (formId) {
+        try {
+          const res = await fetch(`/api/public/forms/${encodeURIComponent(formId)}`);
+          if (res.ok) form = await res.json();
+        } catch {}
+      }
+
       let allForms = {};
       try { allForms = JSON.parse(localStorage.getItem(FORMS_KEY) || "{}"); } catch {}
       const storeAsset = (window.JFStore && window.JFStore.get().assets.find((a) => a.id === formId)) || null;
-      const form = allForms[formId];
-      const card = document.getElementById("vf-card");
+      if (!form) form = allForms[formId] || null;
 
       if (!form && !storeAsset) {
         card.innerHTML = `
           <div class="vf-done">
             <div class="vf-done-icon">📄</div>
             <h2>Form not found</h2>
-            <p style="color:var(--ee-text-secondary);font-size:14px">This published form link does not match a saved form in this browser.</p>
+            <p style="color:var(--ee-text-secondary);font-size:14px">This published form link does not match an active saved form.</p>
             <a href="index.html#/workspace" class="vf-submit" style="display:inline-flex;align-items:center;text-decoration:none;margin-top:12px">Back to Workspace</a>
+          </div>
+        `;
+        return;
+      }
+
+      if (form && form.settings && form.settings.status === "Disabled") {
+        card.innerHTML = `
+          <div class="vf-done">
+            <div class="vf-done-icon">🔒</div>
+            <h2>Form is currently closed</h2>
+            <p style="color:var(--ee-text-secondary);font-size:14px">This form is not accepting new responses right now.</p>
           </div>
         `;
         return;
@@ -186,19 +205,28 @@
         document.getElementById("vf-custom-css").textContent = form.customCss;
       }
 
-      const fields = (form && Array.isArray(form.fields) && form.fields.length)
+      const rawFields = (form && Array.isArray(form.fields) && form.fields.length)
         ? form.fields
-        : ((storeAsset && storeAsset.fields) || ["Full Name", "Email", "Notes"]).map((lbl, i) => ({
+        : ((storeAsset && storeAsset.fields) || ["Full Name", "Email", "Notes"]);
+      const fields = typeof rawFields[0] === "object"
+        ? rawFields
+        : rawFields.map((lbl, i) => ({
             id: `fb_${i}`, type: /email/i.test(lbl) ? "email" : /note|detail|message/i.test(lbl) ? "longtext" : "shorttext", label: lbl, required: i === 0
           })).concat([{ id: "fb_sub", type: "submit", label: "Submit" }]);
 
+      // Assign stable field keys so renderForm() and onsubmit ALWAYS match even with headings/dividers
+      const indexedFields = fields.map((f, idx) => ({
+        ...f,
+        _key: f.id ? `field_${String(f.id).replace(/[^a-zA-Z0-9_-]/g, "_")}_${idx}` : `f_${idx}`
+      }));
+
       function renderForm() {
-        const submitField = fields.find((f) => f.type === "submit");
+        const submitField = indexedFields.find((f) => f.type === "submit");
         const submitLabel = (submitField && submitField.label) || (form && form.settings && form.settings.submitText) || "Submit";
-        const bodyHtml = fields
+        const bodyHtml = indexedFields
           .filter((f) => f.type !== "submit")
-          .map((f, idx) => {
-            const name = `f_${idx}`;
+          .map((f) => {
+            const name = f._key;
             const req = f.required ? `<span class="vf-req">*</span>` : "";
             const reqAttr = f.required ? "required" : "";
             const sub = f.sublabel ? `<div class="vf-sub">${esc(f.sublabel)}</div>` : "";
@@ -206,10 +234,45 @@
             if (f.type === "heading") {
               return `<div class="vf-heading-block"><h2>${esc(f.label)}</h2>${f.sublabel ? `<p>${esc(f.sublabel)}</p>` : ""}</div>`;
             }
-            if (f.type === "divider") return `<hr class="vf-divider">`;
-            if (f.type === "pagebreak") return `<hr class="vf-divider">`;
+            if (f.type === "divider" || f.type === "pagebreak") return `<hr class="vf-divider">`;
             if (f.type === "paragraph") return `<p style="margin:0;color:var(--ee-text-secondary);font-size:13.5px">${esc(f.label)}</p>`;
-
+            if (f.type === "fullname") {
+              return `
+                <div class="vf-field">
+                  <div class="vf-label">${esc(f.label)}${req}</div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                    <input class="vf-input" name="${name}" type="text" placeholder="First Name" ${reqAttr}>
+                    <input class="vf-input" name="${name}" type="text" placeholder="Last Name">
+                  </div>
+                  ${sub}
+                </div>
+              `;
+            }
+            if (f.type === "address") {
+              return `
+                <div class="vf-field">
+                  <div class="vf-label">${esc(f.label)}${req}</div>
+                  <input class="vf-input" name="${name}" type="text" placeholder="Street Address" ${reqAttr}>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px">
+                    <input class="vf-input" name="${name}" type="text" placeholder="City">
+                    <input class="vf-input" name="${name}" type="text" placeholder="State / Postal Code">
+                  </div>
+                  ${sub}
+                </div>
+              `;
+            }
+            if (f.type === "appointment") {
+              return `
+                <div class="vf-field">
+                  <div class="vf-label">${esc(f.label)}${req}</div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                    <input class="vf-input" name="${name}" type="date" ${reqAttr}>
+                    <select class="vf-select" name="${name}"><option value="">Select time…</option><option>09:00 AM</option><option>10:30 AM</option><option>02:00 PM</option><option>04:00 PM</option></select>
+                  </div>
+                  ${sub}
+                </div>
+              `;
+            }
             if (f.type === "checklist" || f.type === "multiplechoice") {
               const opts = f.options && f.options.length ? f.options : ["Option 1", "Option 2", "Option 3"];
               return `
@@ -265,11 +328,22 @@
                 </div>
               `;
             }
+            if (f.type === "scalerating") {
+              return `
+                <div class="vf-field">
+                  <div class="vf-label">${esc(f.label)}${req}</div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap" data-scale-for="${name}">
+                    ${[1,2,3,4,5,6,7,8,9,10].map((n) => `<button type="button" data-val="${n}" style="width:34px;height:34px;border-radius:8px;border:1px solid var(--ee-border-strong);background:var(--ee-canvas);color:var(--ee-text);cursor:pointer;font-weight:600">${n}</button>`).join("")}
+                  </div>
+                  <input type="hidden" name="${name}" id="${name}" value="">
+                </div>
+              `;
+            }
             const inputType = f.type === "email" ? "email"
               : f.type === "phone" ? "tel"
               : f.type === "datepicker" ? "date"
               : f.type === "time" ? "time"
-              : f.type === "number" ? "number"
+              : (f.type === "number" || f.type === "spinner") ? "number"
               : f.type === "fileupload" ? "file"
               : "text";
             return `
@@ -284,11 +358,12 @@
         card.innerHTML = `
           <div class="vf-banner">
             <h1>${esc(title)}</h1>
-            <p>${esc((storeAsset && storeAsset.description) || "Please complete the form below and submit.")}</p>
+            <p>${esc((form && form.description) || (storeAsset && storeAsset.description) || "Please complete the form below and submit.")}</p>
           </div>
           <form class="vf-body" id="vf-form">
             ${bodyHtml}
-            <button type="submit" class="vf-submit">${esc(submitLabel)}</button>
+            <div id="vf-err" style="display:none;color:#ef4444;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);border-radius:8px;padding:8px 12px;font-size:13px"></div>
+            <button type="submit" class="vf-submit" id="vf-submit-btn">${esc(submitLabel)}</button>
           </form>
         `;
 
@@ -297,23 +372,68 @@
           grp.querySelectorAll("span").forEach((st) => {
             st.onclick = () => {
               const v = Number(st.dataset.val);
-              hid.value = String(v);
+              hid.value = `${v} / 5`;
               grp.querySelectorAll("span").forEach((s) => s.classList.toggle("is-on", Number(s.dataset.val) <= v));
+            };
+          });
+        });
+
+        card.querySelectorAll("[data-scale-for]").forEach((grp) => {
+          const hid = document.getElementById(grp.dataset.scaleFor);
+          grp.querySelectorAll("button").forEach((btn) => {
+            btn.onclick = () => {
+              hid.value = btn.dataset.val;
+              grp.querySelectorAll("button").forEach((b) => {
+                const active = b === btn;
+                b.style.background = active ? "#1d4ed8" : "var(--ee-canvas)";
+                b.style.color = active ? "#fff" : "var(--ee-text)";
+              });
             };
           });
         });
 
         card.querySelector("#vf-form").onsubmit = async (e) => {
           e.preventDefault();
+          const errBox = document.getElementById("vf-err");
+          const subBtn = document.getElementById("vf-submit-btn");
+          if (errBox) errBox.style.display = "none";
+          if (subBtn) { subBtn.disabled = true; subBtn.textContent = "Submitting…"; }
+
           const fd = new FormData(e.currentTarget);
           const summary = [];
-          fields.filter((f) => !["heading","divider","pagebreak","paragraph","submit"].includes(f.type)).forEach((f, idx) => {
-            const key = `f_${idx}`;
-            const vals = fd.getAll(key).map((v) => (v instanceof File ? v.name : String(v))).filter(Boolean);
-            if (vals.length) summary.push({ label: f.label, value: vals.join(", ") });
-          });
+          indexedFields
+            .filter((f) => !["heading","divider","pagebreak","paragraph","submit"].includes(f.type))
+            .forEach((f) => {
+              const vals = fd.getAll(f._key)
+                .map((v) => (v instanceof File ? v.name : String(v).trim()))
+                .filter(Boolean);
+              if (vals.length) summary.push({ label: f.label || f.type, value: vals.join(", ") });
+            });
 
-          // Persist submission locally & increment counter
+          // Persist submission permanently to SQLite backend (/api/public/forms/:id/submit)
+          let waStatus = "";
+          let savedToDb = false;
+          try {
+            const subRes = await fetch(`/api/public/forms/${encodeURIComponent(formId)}/submit`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ entries: summary })
+            });
+            const subData = await subRes.json().catch(() => ({}));
+            if (!subRes.ok) {
+              if (errBox) { errBox.textContent = subData.error || "Failed to save submission."; errBox.style.display = "block"; }
+              if (subBtn) { subBtn.disabled = false; subBtn.textContent = submitLabel; }
+              return;
+            }
+            savedToDb = true;
+            if (subData.waStatus) waStatus = subData.waStatus;
+          } catch {
+            if (errBox) { errBox.textContent = "Network error while saving submission. Please try again."; errBox.style.display = "block"; }
+            if (subBtn) { subBtn.disabled = false; subBtn.textContent = submitLabel; }
+            return;
+          }
+
+          // Also mirror locally if viewer is on the creator's browser
           let allSubs = {};
           try { allSubs = JSON.parse(localStorage.getItem(SUBS_KEY) || "{}"); } catch {}
           if (!allSubs[formId]) allSubs[formId] = [];
@@ -323,32 +443,8 @@
             window.JFStore.updateAsset(formId, { submissions: (storeAsset.submissions || 0) + 1 });
           }
 
-          // Optional Green API WhatsApp Group notification
-          let waStatus = "";
-          try {
-            const green = JSON.parse(localStorage.getItem(GREEN_KEY) || "{}");
-            const token = sessionStorage.getItem("jf_green_token") || "";
-            if (green.autoSend && green.instanceId && green.groupId) {
-              const lines = summary.map((s) => `• ${s.label}: ${s.value}`).join("\n");
-              const msg = `✅ New Submission: ${title}\n${lines}`;
-              if (token) {
-                const res = await fetch(
-                  `https://api.green-api.com/waInstance${encodeURIComponent(green.instanceId)}/sendMessage/${encodeURIComponent(token)}`,
-                  {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ chatId: green.groupId, message: msg })
-                  }
-                );
-                waStatus = res.ok
-                  ? `WhatsApp group notified via Green API (${green.groupName || green.groupId})`
-                  : "Green API request queued (check token/CORS in backend proxy)";
-              } else {
-                waStatus = `WhatsApp group alert prepared for ${green.groupName || green.groupId} (enter Green API token in Account → Security)`;
-              }
-            }
-          } catch {
-            waStatus = "Submission saved locally (Green API requires active token / backend proxy).";
+          if (!waStatus && savedToDb) {
+            waStatus = "Submission saved permanently to database";
           }
 
           const ty = (form && form.settings && form.settings.thankYou) || "Thank you! Your submission has been received.";

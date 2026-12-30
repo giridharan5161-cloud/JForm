@@ -61,7 +61,44 @@ db.exec(`
     key TEXT PRIMARY KEY,
     value_json TEXT NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS sessions (
+    token TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS workspace_labels (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    color TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS workspace_teams (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    emoji TEXT NOT NULL DEFAULT '🚀'
+  );
 `);
+
+// Safe migrations for extended builder/workspace columns on forms
+const formCols = new Set(db.prepare("PRAGMA table_info(forms)").all().map((c) => c.name));
+const formMigrations = [
+  ["label_ids_json", "TEXT NOT NULL DEFAULT '[]'"],
+  ["team_id", "TEXT DEFAULT NULL"],
+  ["theme", "TEXT NOT NULL DEFAULT 'default'"],
+  ["custom_css", "TEXT NOT NULL DEFAULT ''"],
+  ["form_width", "INTEGER NOT NULL DEFAULT 752"],
+  ["accent_color", "TEXT NOT NULL DEFAULT '#0a1551'"],
+  ["created_at", "INTEGER NOT NULL DEFAULT 0"]
+];
+for (const [col, def] of formMigrations) {
+  if (!formCols.has(col)) {
+    db.exec(`ALTER TABLE forms ADD COLUMN ${col} ${def}`);
+  }
+}
 
 function logAudit(actor, action, category, ip) {
   db.prepare(

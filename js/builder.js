@@ -53,7 +53,7 @@
      STATE & UNDO/REDO HISTORY
      ------------------------------------------------------------------------ */
   const allForms = loadJson(FORMS_KEY, {});
-  const workspaceAsset = Store.get().assets.find((a) => a.id === formId);
+  let workspaceAsset = Store.get().assets.find((a) => a.id === formId) || null;
 
   let formState = allForms[formId] || {
     id: formId,
@@ -87,15 +87,72 @@
   let redoStack = [];
   let dragFieldId = null;
 
+  let dbSaveTimer = null;
+  let dirtyPending = false;
+
+  function buildFormPayload() {
+    workspaceAsset = Store.get().assets.find((a) => a.id === formId) || workspaceAsset;
+    return {
+      id: formId,
+      title: (formState.title || "").trim() || "Form",
+      type: (workspaceAsset && workspaceAsset.type) || "form",
+      description: (workspaceAsset && workspaceAsset.description) || "",
+      fields: formState.fields,
+      settings: formState.settings,
+      theme: formState.theme,
+      customCss: formState.customCss,
+      formWidth: formState.formWidth,
+      accentColor: formState.accentColor
+    };
+  }
+
+  function saveFormToDbNow(opts = {}) {
+    clearTimeout(dbSaveTimer);
+    dirtyPending = false;
+    allForms[formId] = formState;
+    saveJson(FORMS_KEY, allForms);
+    if (!Store || !Store.getToken || !Store.getToken()) return Promise.resolve();
+    const payload = buildFormPayload();
+    const fetchOpts = { method: "POST", body: JSON.stringify(payload) };
+    if (opts.keepalive) fetchOpts.keepalive = true;
+    return Store.apiFetch("/api/forms", fetchOpts)
+      .then(async (r) => {
+        if (r.ok) {
+          const saved = await r.json().catch(() => null);
+          const status = document.getElementById("fb-save-status");
+          if (status) status.textContent = `Saved to database at ${nowTimeLabel()} ✓`;
+          if (saved && saved.id) {
+            const list = Store.get().assets;
+            const idx = list.findIndex((a) => a.id === saved.id);
+            if (idx >= 0) list[idx] = { ...list[idx], ...saved };
+            else list.unshift(saved);
+            Store.update({ assets: list });
+            workspaceAsset = list.find((a) => a.id === saved.id) || saved;
+          }
+        } else {
+          const status = document.getElementById("fb-save-status");
+          if (status) status.textContent = "Save failed — click Save to retry";
+        }
+      })
+      .catch(() => {
+        const status = document.getElementById("fb-save-status");
+        if (status) status.textContent = "Offline — saved locally";
+      });
+  }
+
   function persistForm(pushToast = false) {
     allForms[formId] = formState;
     saveJson(FORMS_KEY, allForms);
-    if (workspaceAsset) {
-      Store.updateAsset(formId, { title: formState.title, updatedAt: Date.now() });
-    }
+    dirtyPending = true;
     const status = document.getElementById("fb-save-status");
-    status.textContent = `All changes saved at ${nowTimeLabel()} ↻`;
-    if (pushToast) showToast("Form saved");
+    if (status) status.textContent = "Saving to database…";
+    clearTimeout(dbSaveTimer);
+    if (pushToast) {
+      saveFormToDbNow();
+      showToast("Form saved permanently to database");
+    } else {
+      dbSaveTimer = setTimeout(() => saveFormToDbNow(), 300);
+    }
   }
 
   function pushUndo() {
@@ -128,14 +185,79 @@
     persistForm();
   }
 
+  function normalizeBuilderFields(rawFields, title) {
+    if (!Array.isArray(rawFields) || !rawFields.length) return structuredClone(defaultFields);
+    if (typeof rawFields[0] === "object") return rawFields;
+    const mapped = [
+      { id: "f_head_" + Date.now(), type: "heading", label: title || "Form", sublabel: "", options: [], required: false }
+    ];
+    rawFields.forEach((lbl, idx) => {
+      const s = String(lbl || "").trim();
+      if (!s) return;
+      const type = /email/i.test(s) ? "email"
+        : /phone|mobile|whatsapp/i.test(s) ? "phone"
+        : /date/i.test(s) ? "datepicker"
+        : /note|comment|message|detail|bio|description/i.test(s) ? "longtext"
+        : /count|number|qty|budget|guest|amount/i.test(s) ? "number"
+        : "shorttext";
+      mapped.push({ id: `f_${Date.now()}_${idx}`, type, label: s, sublabel: "", options: [], required: idx === 0 });
+    });
+    mapped.push({ id: "f_sub_" + Date.now(), type: "submit", label: "Submit", sublabel: "", options: [], required: false });
+    return mapped;
+  }
+
   /* ------------------------------------------------------------------------
      INITIALIZE
      ------------------------------------------------------------------------ */
-  function init() {
+  async function init() {
+    // Hydrate permanent form & org settings from SQLite backend first
+    let foundInDb = false;
+    if (Store && Store.getToken && Store.getToken()) {
+      try {
+        const [formRes, setRes] = await Promise.all([
+          Store.apiFetch(`/api/forms/${encodeURIComponent(formId)}`),
+          Store.apiFetch("/api/settings")
+        ]);
+        if (formRes.ok) {
+          const dbForm = await formRes.json();
+          if (dbForm && dbForm.id) {
+            foundInDb = true;
+            workspaceAsset = dbForm;
+            formState = {
+              id: dbForm.id,
+              title: dbForm.title || formState.title,
+              fields: normalizeBuilderFields(dbForm.fields, dbForm.title || formState.title),
+              theme: dbForm.theme || formState.theme,
+              customCss: dbForm.customCss || "",
+              formWidth: dbForm.formWidth || 752,
+              accentColor: dbForm.accentColor || "#0a1551",
+              settings: (dbForm.settings && Object.keys(dbForm.settings).length) ? dbForm.settings : formState.settings
+            };
+            allForms[formId] = formState;
+            saveJson(FORMS_KEY, allForms);
+          }
+        }
+        if (setRes.ok) {
+          const sData = await setRes.json();
+          if (sData && sData.org) {
+            orgSettings = { ...orgSettings, ...sData.org };
+            saveJson(ORG_KEY, orgSettings);
+          }
+        }
+      } catch {}
+    }
+
+    if (!foundInDb && workspaceAsset && Array.isArray(workspaceAsset.fields) && workspaceAsset.fields.length) {
+      formState.fields = normalizeBuilderFields(workspaceAsset.fields, formState.title);
+      saveFormToDbNow();
+    }
+
     document.getElementById("fb-logo-slot").innerHTML = holidayTree + brandLogo;
     document.getElementById("fb-form-title").value = formState.title;
     document.getElementById("fb-canvas-title").textContent = formState.title;
-    document.getElementById("fb-save-status").textContent = `Last edited at ${nowTimeLabel()} ↻`;
+    document.getElementById("fb-save-status").textContent = foundInDb
+      ? `Synced from database at ${nowTimeLabel()} ✓`
+      : `Last edited at ${nowTimeLabel()} ↻`;
 
     // Populate Industry dropdown in Org Settings
     const indSel = document.getElementById("org-industry-select");
@@ -156,11 +278,11 @@
     renderElementsSidebar();
     renderCanvas();
     renderSettingsTab();
-    renderPublishTab();
+    renderPublishTab(false);
     bindEvents();
 
-    // Auto-open Organization Settings modal on first load unless dismissed
-    if (!orgSettings.dontShow) {
+    // Auto-open Organization Settings modal only if not configured and not dismissed
+    if (!orgSettings.dontShow && !orgSettings.name) {
       openOrgModal();
     }
   }
@@ -357,9 +479,45 @@
       </div>
     `).join("");
 
-    // Bind field interaction
+    // Bind field interaction (never re-render DOM on click so inputs stay focusable & typeable!)
     zone.querySelectorAll(".fb-field").forEach((el) => {
       const id = el.dataset.fieldId;
+      const fObj = formState.fields.find((x) => x.id === id);
+
+      // Inline label editing directly on canvas when not in Preview mode
+      if (!isPreview && fObj) {
+        const lblEl = el.querySelector(".fb-field-label, .fb-heading-el h3");
+        if (lblEl) {
+          lblEl.setAttribute("contenteditable", "true");
+          lblEl.setAttribute("spellcheck", "false");
+          lblEl.title = "Click to edit label directly";
+          lblEl.addEventListener("input", () => {
+            const clean = lblEl.textContent.replace(/\*$/, "").trim();
+            fObj.label = clean || fObj.label;
+            const propLbl = document.getElementById("prop-label");
+            if (propLbl && selectedFieldId === id && document.activeElement !== propLbl) {
+              propLbl.value = fObj.label;
+            }
+            persistForm();
+          });
+          lblEl.addEventListener("keydown", (ev) => {
+            if (ev.key === "Enter") { ev.preventDefault(); lblEl.blur(); }
+          });
+        }
+      }
+
+      // Prevent draggable container from hijacking text selection or typing inside inputs
+      el.querySelectorAll("input, textarea, select, [contenteditable='true']").forEach((inp) => {
+        inp.addEventListener("mousedown", (ev) => {
+          el.setAttribute("draggable", "false");
+          ev.stopPropagation();
+        });
+        inp.addEventListener("blur", () => {
+          if (!isPreview) el.setAttribute("draggable", "true");
+        });
+        inp.addEventListener("dragstart", (ev) => ev.preventDefault());
+      });
+
       el.addEventListener("click", (e) => {
         if (isPreview) return;
         const btn = e.target.closest("[data-act]");
@@ -368,8 +526,13 @@
           handleFieldAction(id, btn.dataset.act);
           return;
         }
-        selectedFieldId = id;
-        renderCanvas();
+        // Highlight selected field in-place WITHOUT calling renderCanvas() (preserves input focus!)
+        if (selectedFieldId !== id) {
+          selectedFieldId = id;
+          zone.querySelectorAll(".fb-field").forEach((node) => {
+            node.classList.toggle("is-selected", node.dataset.fieldId === id);
+          });
+        }
         if (document.getElementById("fb-right-drawer").classList.contains("is-open") &&
             document.getElementById("fb-drawer-title").textContent === "Field Properties") {
           openPropertiesDrawer(id);
@@ -377,7 +540,10 @@
       });
 
       el.addEventListener("dragstart", (e) => {
-        if (isPreview) { e.preventDefault(); return; }
+        if (isPreview || e.target.closest("input, textarea, select, [contenteditable='true']")) {
+          e.preventDefault();
+          return;
+        }
         dragFieldId = id;
         e.dataTransfer.effectAllowed = "move";
       });
@@ -569,8 +735,8 @@
     };
   }
 
-  function renderPublishTab() {
-    persistForm();
+  function renderPublishTab(syncNow = true) {
+    if (syncNow) saveFormToDbNow();
     const baseDir = window.location.pathname.replace(/[^/]*$/, "");
     const shareUrl = `${window.location.origin}${baseDir}view.html?id=${encodeURIComponent(formId)}`;
     const embedCode = `<iframe src="${shareUrl}" title="${esc(formState.title)}" style="width:100%;height:680px;border:0;"></iframe>`;
@@ -582,7 +748,7 @@
         <label>Direct Link</label>
         <div class="code-copy-box" style="gap:8px;flex-wrap:wrap">
           <code style="flex:1;min-width:200px">${esc(shareUrl)}</code>
-          <a href="${esc(shareUrl)}" target="_blank" rel="noopener noreferrer" class="btn-outline" style="height:30px;padding:0 12px;font-size:12px;display:inline-flex;align-items:center;text-decoration:none">Open Live Form</a>
+          <a href="${esc(shareUrl)}" id="pub-open-live" target="_blank" rel="noopener noreferrer" class="btn-outline" style="height:30px;padding:0 12px;font-size:12px;display:inline-flex;align-items:center;text-decoration:none">Open Live Form</a>
           <button type="button" class="btn-orange" style="height:30px;padding:0 12px;font-size:12px" id="pub-copy-link">Copy Link</button>
         </div>
       </div>
@@ -592,13 +758,14 @@
         <button type="button" class="btn-outline" style="align-self:flex-start;margin-top:6px" id="pub-copy-embed">Copy Embed Code</button>
       </div>
     `;
+    host.querySelector("#pub-open-live").onclick = () => { saveFormToDbNow(); };
     host.querySelector("#pub-copy-link").onclick = () => {
-      persistForm();
+      saveFormToDbNow();
       navigator.clipboard?.writeText(shareUrl).catch(() => {});
       showToast("Published form link copied!");
     };
     host.querySelector("#pub-copy-embed").onclick = () => {
-      persistForm();
+      saveFormToDbNow();
       navigator.clipboard?.writeText(embedCode).catch(() => {});
       showToast("Embed code copied!");
     };
@@ -713,19 +880,40 @@
     };
 
     // Header actions
-    document.getElementById("fb-avatar-btn").onclick = () => { window.location.href = "account.html#profile"; };
+    const saveNowBtn = document.getElementById("fb-save-now-btn");
+    if (saveNowBtn) saveNowBtn.onclick = () => persistForm(true);
+    document.getElementById("fb-avatar-btn").onclick = () => {
+      if (dirtyPending) saveFormToDbNow({ keepalive: true });
+      window.location.href = "account.html#profile";
+    };
     document.getElementById("fb-collab-btn").onclick = () => {
+      saveFormToDbNow();
       navigator.clipboard?.writeText(window.location.href).catch(() => {});
       showToast("Collaboration link copied to clipboard!");
     };
     document.getElementById("fb-help-btn").onclick = () => document.getElementById("fb-copilot-drawer").classList.add("is-open");
 
-    // Undo / Redo
+    // Flush any pending unsaved changes before navigating away
+    window.addEventListener("beforeunload", () => {
+      if (dirtyPending) saveFormToDbNow({ keepalive: true });
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden" && dirtyPending) saveFormToDbNow({ keepalive: true });
+    });
+
+    // Undo / Redo (never hijack when typing inside inputs, textareas, or inline-editable labels)
     document.getElementById("fb-undo-btn").onclick = undo;
     document.getElementById("fb-redo-btn").onclick = redo;
     document.addEventListener("keydown", (e) => {
+      const ae = document.activeElement;
+      const inEditable = ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT" || ae.isContentEditable);
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        persistForm(true);
+        return;
+      }
+      if (inEditable) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
-        if (document.activeElement.tagName === "INPUT" || document.activeElement.tagName === "TEXTAREA") return;
         e.preventDefault(); undo();
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
@@ -797,13 +985,44 @@
       }
     });
 
-    // Form submit in Preview mode
-    document.getElementById("fb-form-card").onsubmit = (e) => {
+    // Form submit in Preview mode (saves real test submission to SQLite; ignored in Build mode)
+    document.getElementById("fb-form-card").onsubmit = async (e) => {
       e.preventDefault();
-      if (workspaceAsset) {
-        Store.updateAsset(formId, { submissions: (workspaceAsset.submissions || 0) + 1 });
+      if (!isPreview) return;
+      await saveFormToDbNow();
+      const entries = [];
+      document.querySelectorAll("#fb-fields-dropzone .fb-field").forEach((node) => {
+        const f = formState.fields.find((x) => x.id === node.dataset.fieldId);
+        if (!f || ["heading", "divider", "pagebreak", "paragraph", "submit"].includes(f.type)) return;
+        const vals = [];
+        node.querySelectorAll("input, textarea, select").forEach((inp) => {
+          if (inp.type === "checkbox" || inp.type === "radio") {
+            if (inp.checked) {
+              const span = inp.closest("label")?.querySelector("span");
+              vals.push(span ? span.textContent.trim() : inp.value);
+            }
+          } else if (inp.value && inp.value.trim()) {
+            vals.push(inp.value.trim());
+          }
+        });
+        if (vals.length) entries.push({ label: f.label || f.type, value: vals.join(", ") });
+      });
+      try {
+        const res = await fetch(`/api/public/forms/${encodeURIComponent(formId)}/submit`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ entries })
+        });
+        if (res.ok) {
+          showToast(formState.settings.thankYou || "Submission saved to database!");
+          e.currentTarget.reset();
+        } else {
+          const d = await res.json().catch(() => ({}));
+          showToast(d.error || "Could not save preview submission");
+        }
+      } catch {
+        showToast("Network error saving submission");
       }
-      showToast(formState.settings.thankYou || "Submission recorded!");
     };
 
     // Add New Page
@@ -855,9 +1074,12 @@
         dontShow: document.getElementById("org-dont-show-cb").checked
       };
       saveJson(ORG_KEY, orgSettings);
+      if (Store && Store.getToken && Store.getToken()) {
+        Store.apiFetch("/api/settings/org", { method: "PUT", body: JSON.stringify(orgSettings) }).catch(() => {});
+      }
       renderOrgLogo();
       document.getElementById("org-backdrop").classList.remove("is-open");
-      showToast("Organization settings saved!");
+      showToast("Organization settings saved to database!");
     };
     document.getElementById("org-acct-link").onclick = () => { window.location.href = "account.html#users"; };
 

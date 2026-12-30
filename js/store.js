@@ -4,6 +4,7 @@
 
 (function () {
   const STORAGE_KEY = "jf_workspace_replica_v1";
+  const TOKEN_KEY = "jf_auth_token_v1";
 
   const defaultState = {
     assets: [],
@@ -26,9 +27,11 @@
   function load() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return structuredClone(defaultState);
-      const parsed = JSON.parse(raw);
-      return { ...structuredClone(defaultState), ...parsed, selectedIds: [] };
+      const base = raw ? { ...structuredClone(defaultState), ...JSON.parse(raw), selectedIds: [] } : structuredClone(defaultState);
+      if (!localStorage.getItem(TOKEN_KEY)) {
+        base.user = null;
+      }
+      return base;
     } catch {
       return structuredClone(defaultState);
     }
@@ -80,6 +83,13 @@
       };
       state.assets.unshift(asset);
       notify();
+      if (this.getToken()) {
+        asset._savePromise = this.apiFetch("/api/forms", {
+          method: "POST",
+          keepalive: true,
+          body: JSON.stringify(asset)
+        }).catch(() => {});
+      }
       return asset;
     },
     updateAsset(id, patch) {
@@ -87,6 +97,17 @@
       if (!item) return;
       Object.assign(item, patch, { updatedAt: Date.now() });
       notify();
+      if (this.getToken()) {
+        this.apiFetch(`/api/forms/${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          keepalive: true,
+          body: JSON.stringify(patch)
+        }).then((r) => {
+          if (r.status === 404) {
+            return this.apiFetch("/api/forms", { method: "POST", keepalive: true, body: JSON.stringify(item) });
+          }
+        }).catch(() => {});
+      }
     },
     duplicateAsset(id) {
       const item = state.assets.find((a) => a.id === id);
@@ -96,11 +117,15 @@
         ...structuredClone(item),
         id: "ast_" + now + "_" + Math.random().toString(36).slice(2, 6),
         title: item.title + " (Copy)",
+        submissions: 0,
         createdAt: now,
         updatedAt: now
       };
       state.assets.unshift(copy);
       notify();
+      if (this.getToken()) {
+        this.apiFetch("/api/forms", { method: "POST", body: JSON.stringify(copy) }).catch(() => {});
+      }
       return copy;
     },
     deleteForever(id) {
@@ -108,11 +133,57 @@
       state.assets = state.assets.filter((a) => a.id !== id);
       state.selectedIds = state.selectedIds.filter((x) => x !== id);
       notify();
+      if (this.getToken()) {
+        this.apiFetch(`/api/forms/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
+      }
       return true;
+    },
+    async syncFromServer() {
+      if (!this.getToken()) return false;
+      try {
+        const res = await this.apiFetch("/api/workspace");
+        if (!res.ok) return false;
+        const data = await res.json();
+        if (Array.isArray(data.assets)) state.assets = data.assets;
+        if (Array.isArray(data.labels)) state.labels = data.labels;
+        if (Array.isArray(data.teams)) state.teams = data.teams;
+        notify();
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    getToken() {
+      try { return localStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; }
+    },
+    setToken(token) {
+      try {
+        if (token) localStorage.setItem(TOKEN_KEY, String(token));
+        else localStorage.removeItem(TOKEN_KEY);
+      } catch {}
+    },
+    clearAuth() {
+      this.setToken("");
+      state.user = null;
+      notify();
+    },
+    apiFetch(url, opts = {}) {
+      const headers = new Headers(opts.headers || {});
+      const tok = this.getToken();
+      if (tok && !headers.has("Authorization")) {
+        headers.set("Authorization", `Bearer ${tok}`);
+      }
+      if (opts.body && typeof opts.body === "string" && !headers.has("Content-Type")) {
+        headers.set("Content-Type", "application/json");
+      }
+      return fetch(url, { ...opts, headers });
     },
     getCurrentRole() {
       const u = state.user;
-      if (!u || !u.email) return "admin"; // local primary workspace owner
+      if (!u || !u.email) return "user";
+      if (u.role === "admin" || u.role === "manager" || u.role === "user") {
+        return u.role;
+      }
       try {
         const list = JSON.parse(localStorage.getItem("jf_registered_users_v1") || "[]");
         const found = list.find((x) => x.email && x.email.toLowerCase() === String(u.email).toLowerCase());
@@ -120,7 +191,7 @@
           return found.role;
         }
       } catch {}
-      return "admin";
+      return "user";
     },
     isAdmin() {
       return this.getCurrentRole() === "admin";
@@ -129,6 +200,9 @@
       const label = { id: "lbl_" + Date.now(), name: name.trim(), color };
       state.labels.push(label);
       notify();
+      if (this.getToken()) {
+        this.apiFetch("/api/labels", { method: "POST", body: JSON.stringify(label) }).catch(() => {});
+      }
       return label;
     },
     deleteLabel(id) {
@@ -139,12 +213,18 @@
       });
       if (state.activeFolder === id) state.activeFolder = "all";
       notify();
+      if (this.getToken()) {
+        this.apiFetch(`/api/labels/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
+      }
       return true;
     },
     addTeam(name, emoji) {
       const team = { id: "tm_" + Date.now(), name: name.trim(), emoji: emoji || "🚀" };
       state.teams.push(team);
       notify();
+      if (this.getToken()) {
+        this.apiFetch("/api/teams", { method: "POST", body: JSON.stringify(team) }).catch(() => {});
+      }
       return team;
     },
     getFilteredAssets() {

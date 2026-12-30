@@ -13,10 +13,36 @@ const app = express();
 const PORT = Number(process.env.PORT || 3004);
 const ROOT_DIR = path.join(__dirname, "..");
 
-app.use(express.json({ limit: "2mb" }));
+app.use(express.json({ limit: "15mb" }));
 
-// In-memory session store (use Redis or SQLite sessions for multi-node prod)
-const sessions = new Map();
+// Persistent SQLite sessions (7-day expiry)
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function createSession(userId) {
+  const token = crypto.randomBytes(24).toString("hex");
+  const now = Date.now();
+  db.prepare(`DELETE FROM sessions WHERE expires_at < ?`).run(now);
+  db.prepare(`INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)`).run(
+    token, userId, now, now + SESSION_TTL_MS
+  );
+  return token;
+}
+
+function getSession(token) {
+  if (!token) return null;
+  const row = db.prepare(`SELECT token, user_id AS userId, expires_at AS expiresAt FROM sessions WHERE token = ?`).get(token);
+  if (!row) return null;
+  if (row.expiresAt < Date.now()) {
+    db.prepare(`DELETE FROM sessions WHERE token = ?`).run(token);
+    return null;
+  }
+  return row;
+}
+
+function deleteSession(token) {
+  if (!token) return;
+  db.prepare(`DELETE FROM sessions WHERE token = ?`).run(token);
+}
 
 function hashPassword(pw, salt = crypto.randomBytes(16).toString("hex")) {
   const derived = crypto.scryptSync(String(pw), salt, 64).toString("hex");
@@ -43,14 +69,15 @@ function clientIp(req) {
 
 function requireAuth(req, res, next) {
   const auth = req.headers.authorization || "";
-  const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
-  const sess = sessions.get(token);
+  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  const sess = getSession(token);
   if (!sess) return res.status(401).json({ error: "Authentication required" });
-  const user = db.prepare(`SELECT id, name, email, role, status, whatsapp_masked FROM users WHERE id = ?`).get(sess.userId);
+  const user = db.prepare(`SELECT id, name, email, role, status, whatsapp_masked AS whatsappMasked FROM users WHERE id = ?`).get(sess.userId);
   if (!user || user.status !== "approved") {
-    sessions.delete(token);
+    deleteSession(token);
     return res.status(403).json({ error: "Account not active or approved" });
   }
+  req.authToken = token;
   req.user = user;
   next();
 }
@@ -100,8 +127,7 @@ app.post("/api/auth/login", (req, res) => {
   if (user.status === "inactive") return res.status(403).json({ error: "Account is inactive" });
   if (user.status === "rejected") return res.status(403).json({ error: "Registration was rejected" });
 
-  const token = crypto.randomBytes(24).toString("hex");
-  sessions.set(token, { userId: user.id, createdAt: Date.now() });
+  const token = createSession(user.id);
   logAudit(user.email, "Logged in", "Auth", clientIp(req));
 
   res.json({
@@ -110,26 +136,87 @@ app.post("/api/auth/login", (req, res) => {
   });
 });
 
+app.get("/api/auth/me", requireAuth, (req, res) => {
+  res.json({ user: req.user });
+});
+
+app.post("/api/auth/logout", (req, res) => {
+  const auth = req.headers.authorization || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  if (token) deleteSession(token);
+  res.json({ ok: true });
+});
+
+app.post("/api/auth/change-password", requireAuth, (req, res) => {
+  const { currentPassword, newPassword } = req.body || {};
+  if (!newPassword || String(newPassword).length < 6) {
+    return res.status(400).json({ error: "New password must be at least 6 characters" });
+  }
+  const row = db.prepare(`SELECT id, email, password_hash FROM users WHERE id = ?`).get(req.user.id);
+  if (!row || (currentPassword && !verifyPassword(currentPassword, row.password_hash))) {
+    return res.status(401).json({ error: "Current password is incorrect" });
+  }
+  db.prepare(`UPDATE users SET password_hash = ? WHERE id = ?`).run(hashPassword(newPassword), row.id);
+  logAudit(row.email, "Changed password", "Auth", clientIp(req));
+  res.json({ ok: true });
+});
+
 // ---------- USERS & ROLES (Admin > Manager > User) ----------
 app.get("/api/users", requireAuth, requireRole("admin", "manager"), (req, res) => {
   const rows = db.prepare(`SELECT id, name, email, whatsapp_masked AS whatsappMasked, role, status, created_at AS createdAt FROM users ORDER BY created_at DESC`).all();
   res.json(rows);
 });
 
+app.post("/api/users", requireAuth, requireRole("admin", "manager"), (req, res) => {
+  const { name, email, whatsapp, password, role, status } = req.body || {};
+  const cleanEmail = String(email || "").trim().toLowerCase();
+  if (!name || !cleanEmail || !whatsapp || String(whatsapp).replace(/\D/g, "").length < 10 || !password || String(password).length < 6) {
+    return res.status(400).json({ error: "Name, Email, valid WhatsApp (10+ digits), and Password (6+ chars) are required." });
+  }
+  const existing = db.prepare(`SELECT id FROM users WHERE email = ?`).get(cleanEmail);
+  if (existing) return res.status(409).json({ error: "User with this email already exists." });
+
+  const requestedRole = ["admin", "manager", "user"].includes(role) ? role : "user";
+  const finalRole = req.user.role === "admin" ? requestedRole : "user";
+  const finalStatus = ["pending", "approved", "inactive", "rejected"].includes(status) ? status : "approved";
+  const id = "usr_" + Date.now() + "_" + crypto.randomBytes(2).toString("hex");
+  const masked = maskPhone(whatsapp);
+  const createdAt = new Date().toISOString();
+
+  db.prepare(`
+    INSERT INTO users (id, name, email, whatsapp_masked, password_hash, role, status, mfa_json, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, '{}', ?)
+  `).run(id, String(name).trim(), cleanEmail, masked, hashPassword(password), finalRole, finalStatus, createdAt);
+
+  logAudit(req.user.email, `Added ${finalRole}: ${cleanEmail}`, "Users", clientIp(req));
+  res.status(201).json({ id, name: String(name).trim(), email: cleanEmail, whatsappMasked: masked, role: finalRole, status: finalStatus, createdAt });
+});
+
 app.patch("/api/users/:id", requireAuth, requireRole("admin", "manager"), (req, res) => {
-  const { role, status } = req.body || {};
+  const { role, status, name, whatsapp, password } = req.body || {};
   const target = db.prepare(`SELECT * FROM users WHERE id = ?`).get(req.params.id);
   if (!target) return res.status(404).json({ error: "User not found" });
 
-  if (role && req.user.role !== "admin") {
+  if (role && role !== target.role && req.user.role !== "admin") {
     return res.status(403).json({ error: "Only Administrators can change roles" });
+  }
+  if (password && req.user.role !== "admin") {
+    return res.status(403).json({ error: "Only Administrators can reset another user's password" });
   }
   const nextRole = role && ["admin", "manager", "user"].includes(role) ? role : target.role;
   const nextStatus = status && ["pending", "approved", "inactive", "rejected"].includes(status) ? status : target.status;
+  const nextName = name && String(name).trim() ? String(name).trim() : target.name;
+  const nextWa = whatsapp && String(whatsapp).replace(/\D/g, "").length >= 10 ? maskPhone(whatsapp) : target.whatsapp_masked;
+  const nextHash = password && String(password).length >= 6 ? hashPassword(password) : target.password_hash;
 
-  db.prepare(`UPDATE users SET role = ?, status = ? WHERE id = ?`).run(nextRole, nextStatus, target.id);
+  db.prepare(`UPDATE users SET name = ?, whatsapp_masked = ?, password_hash = ?, role = ?, status = ? WHERE id = ?`).run(
+    nextName, nextWa, nextHash, nextRole, nextStatus, target.id
+  );
+  if (nextStatus !== "approved") {
+    db.prepare(`DELETE FROM sessions WHERE user_id = ?`).run(target.id);
+  }
   logAudit(req.user.email, `Updated user ${target.email} (${nextRole}, ${nextStatus})`, "Users", clientIp(req));
-  res.json({ id: target.id, role: nextRole, status: nextStatus });
+  res.json({ id: target.id, name: nextName, email: target.email, whatsappMasked: nextWa, role: nextRole, status: nextStatus });
 });
 
 app.delete("/api/users/:id", requireAuth, requireRole("admin"), (req, res) => {
@@ -139,31 +226,217 @@ app.delete("/api/users/:id", requireAuth, requireRole("admin"), (req, res) => {
   res.json({ ok: true });
 });
 
-// ---------- FORMS (Soft-delete to Trash; Admin-only permanent delete) ----------
+function safeJsonParse(raw, fallback) {
+  try { return JSON.parse(raw); } catch { return fallback; }
+}
+
+function mapFormRow(r) {
+  return {
+    id: r.id,
+    title: r.title,
+    type: r.type || "form",
+    description: r.description || "",
+    fields: safeJsonParse(r.fields_json || "[]", []),
+    settings: safeJsonParse(r.settings_json || "{}", {}),
+    theme: r.theme || "default",
+    customCss: r.custom_css || "",
+    formWidth: Number(r.form_width || 752),
+    accentColor: r.accent_color || "#0a1551",
+    submissions: Number(r.submissions_count || 0),
+    starred: Boolean(r.starred),
+    archived: Boolean(r.archived),
+    trashed: Boolean(r.trashed),
+    labelIds: safeJsonParse(r.label_ids_json || "[]", []),
+    teamId: r.team_id || null,
+    createdAt: Number(r.created_at || r.updated_at || Date.now()),
+    updatedAt: Number(r.updated_at || Date.now())
+  };
+}
+
+// ---------- WORKSPACE SNAPSHOT (Forms + Labels + Teams) ----------
+app.get("/api/workspace", requireAuth, (req, res) => {
+  const assets = db.prepare(`SELECT * FROM forms ORDER BY updated_at DESC`).all().map(mapFormRow);
+  const labels = db.prepare(`SELECT id, name, color FROM workspace_labels ORDER BY rowid ASC`).all();
+  const teams = db.prepare(`SELECT id, name, emoji FROM workspace_teams ORDER BY rowid ASC`).all();
+  res.json({ assets, labels, teams });
+});
+
+// ---------- LABELS & TEAMS ----------
+app.post("/api/labels", requireAuth, (req, res) => {
+  const { id, name, color } = req.body || {};
+  if (!name || !String(name).trim()) return res.status(400).json({ error: "Label name required" });
+  const lid = id || ("lbl_" + Date.now());
+  const cleanName = String(name).trim();
+  const cleanColor = String(color || "#2563eb");
+  db.prepare(`INSERT INTO workspace_labels (id, name, color) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, color=excluded.color`).run(lid, cleanName, cleanColor);
+  logAudit(req.user.email, `Created label "${cleanName}"`, "Workspace", clientIp(req));
+  res.status(201).json({ id: lid, name: cleanName, color: cleanColor });
+});
+
+app.delete("/api/labels/:id", requireAuth, requireRole("admin"), (req, res) => {
+  const lid = req.params.id;
+  db.prepare(`DELETE FROM workspace_labels WHERE id = ?`).run(lid);
+  // Remove deleted label from any form's label_ids_json
+  const rows = db.prepare(`SELECT id, label_ids_json FROM forms`).all();
+  const upd = db.prepare(`UPDATE forms SET label_ids_json = ? WHERE id = ?`);
+  for (const r of rows) {
+    const arr = safeJsonParse(r.label_ids_json || "[]", []);
+    if (arr.includes(lid)) {
+      upd.run(JSON.stringify(arr.filter((x) => x !== lid)), r.id);
+    }
+  }
+  logAudit(req.user.email, `Deleted label ${lid}`, "Workspace", clientIp(req));
+  res.json({ ok: true });
+});
+
+app.post("/api/teams", requireAuth, (req, res) => {
+  const { id, name, emoji } = req.body || {};
+  if (!name || !String(name).trim()) return res.status(400).json({ error: "Team name required" });
+  const tid = id || ("tm_" + Date.now());
+  const cleanName = String(name).trim();
+  const cleanEmoji = String(emoji || "🚀");
+  db.prepare(`INSERT INTO workspace_teams (id, name, emoji) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, emoji=excluded.emoji`).run(tid, cleanName, cleanEmoji);
+  logAudit(req.user.email, `Created team "${cleanName}"`, "Workspace", clientIp(req));
+  res.status(201).json({ id: tid, name: cleanName, emoji: cleanEmoji });
+});
+
+app.delete("/api/teams/:id", requireAuth, requireRole("admin"), (req, res) => {
+  const tid = req.params.id;
+  db.prepare(`DELETE FROM workspace_teams WHERE id = ?`).run(tid);
+  db.prepare(`UPDATE forms SET team_id = NULL WHERE team_id = ?`).run(tid);
+  logAudit(req.user.email, `Deleted team ${tid}`, "Workspace", clientIp(req));
+  res.json({ ok: true });
+});
+
+// ---------- FORMS (Permanent SQLite persistence; Trash-first soft delete; Admin-only permanent delete) ----------
 app.get("/api/forms", requireAuth, (req, res) => {
   const rows = db.prepare(`SELECT * FROM forms ORDER BY updated_at DESC`).all();
-  res.json(rows.map((r) => ({ ...r, fields: JSON.parse(r.fields_json), settings: JSON.parse(r.settings_json) })));
+  res.json(rows.map(mapFormRow));
+});
+
+app.get("/api/forms/:id", requireAuth, (req, res) => {
+  const r = db.prepare(`SELECT * FROM forms WHERE id = ?`).get(req.params.id);
+  if (!r) return res.status(404).json({ error: "Form not found" });
+  res.json(mapFormRow(r));
+});
+
+app.get("/api/forms/:id/submissions", requireAuth, (req, res) => {
+  const rows = db.prepare(`SELECT id, form_id AS formId, entries_json, submitted_at AS submittedAt FROM submissions WHERE form_id = ? ORDER BY submitted_at DESC`).all(req.params.id);
+  res.json(rows.map((r) => ({ id: r.id, formId: r.formId, submittedAt: r.submittedAt, entries: safeJsonParse(r.entries_json || "[]", []) })));
 });
 
 app.get("/api/public/forms/:id", (req, res) => {
-  const r = db.prepare(`SELECT id, title, description, fields_json, settings_json FROM forms WHERE id = ? AND trashed = 0`).get(req.params.id);
+  const r = db.prepare(`SELECT * FROM forms WHERE id = ? AND trashed = 0`).get(req.params.id);
   if (!r) return res.status(404).json({ error: "Form not found" });
-  res.json({ id: r.id, title: r.title, description: r.description, fields: JSON.parse(r.fields_json), settings: JSON.parse(r.settings_json) });
+  const mapped = mapFormRow(r);
+  res.json({
+    id: mapped.id,
+    title: mapped.title,
+    description: mapped.description,
+    fields: mapped.fields,
+    settings: mapped.settings,
+    theme: mapped.theme,
+    customCss: mapped.customCss,
+    formWidth: mapped.formWidth,
+    accentColor: mapped.accentColor,
+    submissions: mapped.submissions
+  });
 });
 
-app.post("/api/forms", requireAuth, requireRole("admin", "manager"), (req, res) => {
-  const { id, title, type, description, fields, settings } = req.body || {};
-  const formId = id || "ast_" + Date.now();
+app.post("/api/forms", requireAuth, (req, res) => {
+  const body = req.body || {};
+  const formId = body.id || ("ast_" + Date.now() + "_" + crypto.randomBytes(2).toString("hex"));
+  const existing = db.prepare(`SELECT * FROM forms WHERE id = ?`).get(formId);
+  const now = Date.now();
+  const title = body.title !== undefined ? String(body.title).trim() || "Untitled Form" : (existing?.title || "Untitled Form");
+  const type = body.type !== undefined ? String(body.type) : (existing?.type || "form");
+  const description = body.description !== undefined ? String(body.description) : (existing?.description || "");
+  const fieldsJson = body.fields !== undefined ? JSON.stringify(body.fields) : (existing?.fields_json || "[]");
+  const settingsJson = body.settings !== undefined ? JSON.stringify(body.settings) : (existing?.settings_json || "{}");
+  const theme = body.theme !== undefined ? String(body.theme) : (existing?.theme || "default");
+  const customCss = body.customCss !== undefined ? String(body.customCss) : (existing?.custom_css || "");
+  const formWidth = body.formWidth !== undefined ? Number(body.formWidth) || 752 : (existing?.form_width || 752);
+  const accentColor = body.accentColor !== undefined ? String(body.accentColor) : (existing?.accent_color || "#0a1551");
+  const starred = body.starred !== undefined ? (body.starred ? 1 : 0) : (existing?.starred || 0);
+  const archived = body.archived !== undefined ? (body.archived ? 1 : 0) : (existing?.archived || 0);
+  const trashed = body.trashed !== undefined ? (body.trashed ? 1 : 0) : (existing?.trashed || 0);
+  const labelIdsJson = body.labelIds !== undefined ? JSON.stringify(Array.isArray(body.labelIds) ? body.labelIds : []) : (existing?.label_ids_json || "[]");
+  const teamId = body.teamId !== undefined ? (body.teamId || null) : (existing?.team_id || null);
+  const createdAt = existing ? (existing.created_at || now) : (Number(body.createdAt) || now);
+  const submissionsCount = body.submissions !== undefined ? Number(body.submissions) || 0 : (existing?.submissions_count || 0);
+
   db.prepare(`
-    INSERT INTO forms (id, title, type, description, fields_json, settings_json, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO forms (
+      id, title, type, description, fields_json, settings_json,
+      submissions_count, trashed, archived, starred,
+      label_ids_json, team_id, theme, custom_css, form_width, accent_color,
+      created_at, updated_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
-      title=excluded.title, description=excluded.description,
-      fields_json=excluded.fields_json, settings_json=excluded.settings_json,
+      title=excluded.title,
+      type=excluded.type,
+      description=excluded.description,
+      fields_json=excluded.fields_json,
+      settings_json=excluded.settings_json,
+      submissions_count=excluded.submissions_count,
+      trashed=excluded.trashed,
+      archived=excluded.archived,
+      starred=excluded.starred,
+      label_ids_json=excluded.label_ids_json,
+      team_id=excluded.team_id,
+      theme=excluded.theme,
+      custom_css=excluded.custom_css,
+      form_width=excluded.form_width,
+      accent_color=excluded.accent_color,
       updated_at=excluded.updated_at
-  `).run(formId, title || "Untitled Form", type || "form", description || "", JSON.stringify(fields || []), JSON.stringify(settings || {}), Date.now());
-  logAudit(req.user.email, `Saved form "${title || formId}"`, "Forms", clientIp(req));
-  res.json({ id: formId, ok: true });
+  `).run(
+    formId, title, type, description, fieldsJson, settingsJson,
+    submissionsCount, trashed, archived, starred,
+    labelIdsJson, teamId, theme, customCss, formWidth, accentColor,
+    createdAt, now
+  );
+  if (!existing) {
+    logAudit(req.user.email, `Created ${type} "${title}"`, "Forms", clientIp(req));
+  }
+  const saved = db.prepare(`SELECT * FROM forms WHERE id = ?`).get(formId);
+  res.json(mapFormRow(saved));
+});
+
+app.patch("/api/forms/:id", requireAuth, (req, res) => {
+  const formId = req.params.id;
+  const existing = db.prepare(`SELECT * FROM forms WHERE id = ?`).get(formId);
+  if (!existing) return res.status(404).json({ error: "Form not found" });
+  const body = req.body || {};
+  const now = Date.now();
+  const title = body.title !== undefined ? String(body.title).trim() || existing.title : existing.title;
+  const description = body.description !== undefined ? String(body.description) : existing.description;
+  const fieldsJson = body.fields !== undefined ? JSON.stringify(body.fields) : existing.fields_json;
+  const settingsJson = body.settings !== undefined ? JSON.stringify(body.settings) : existing.settings_json;
+  const theme = body.theme !== undefined ? String(body.theme) : existing.theme;
+  const customCss = body.customCss !== undefined ? String(body.customCss) : existing.custom_css;
+  const formWidth = body.formWidth !== undefined ? Number(body.formWidth) || 752 : existing.form_width;
+  const accentColor = body.accentColor !== undefined ? String(body.accentColor) : existing.accent_color;
+  const starred = body.starred !== undefined ? (body.starred ? 1 : 0) : existing.starred;
+  const archived = body.archived !== undefined ? (body.archived ? 1 : 0) : existing.archived;
+  const trashed = body.trashed !== undefined ? (body.trashed ? 1 : 0) : existing.trashed;
+  const labelIdsJson = body.labelIds !== undefined ? JSON.stringify(Array.isArray(body.labelIds) ? body.labelIds : []) : existing.label_ids_json;
+  const teamId = body.teamId !== undefined ? (body.teamId || null) : existing.team_id;
+  const submissionsCount = body.submissions !== undefined ? Number(body.submissions) || 0 : existing.submissions_count;
+
+  db.prepare(`
+    UPDATE forms SET
+      title=?, description=?, fields_json=?, settings_json=?,
+      submissions_count=?, trashed=?, archived=?, starred=?,
+      label_ids_json=?, team_id=?, theme=?, custom_css=?, form_width=?, accent_color=?, updated_at=?
+    WHERE id=?
+  `).run(
+    title, description, fieldsJson, settingsJson,
+    submissionsCount, trashed, archived, starred,
+    labelIdsJson, teamId, theme, customCss, formWidth, accentColor, now, formId
+  );
+  const saved = db.prepare(`SELECT * FROM forms WHERE id = ?`).get(formId);
+  res.json(mapFormRow(saved));
 });
 
 app.post("/api/forms/:id/trash", requireAuth, (req, res) => {
@@ -178,33 +451,88 @@ app.delete("/api/forms/:id", requireAuth, requireRole("admin"), (req, res) => {
   res.json({ ok: true });
 });
 
+// ---------- PERSISTENT SETTINGS (Org, Profile, Security/MFA, Green API) ----------
+function readSetting(key, fallback) {
+  const row = db.prepare(`SELECT value_json FROM settings WHERE key = ?`).get(key);
+  return row ? safeJsonParse(row.value_json, fallback) : fallback;
+}
+
+function writeSetting(key, value) {
+  db.prepare(`INSERT INTO settings (key, value_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json`).run(
+    key, JSON.stringify(value)
+  );
+}
+
+app.get("/api/settings", requireAuth, (req, res) => {
+  const org = readSetting("org", null);
+  const profile = readSetting(`profile_${req.user.id}`, readSetting("profile_global", null));
+  const greenRaw = readSetting("green_api", null);
+  const greenApi = req.user.role === "admin"
+    ? greenRaw
+    : (greenRaw ? { ...greenRaw, token: undefined } : null);
+  res.json({ org, profile, greenApi });
+});
+
+app.put("/api/settings/:key", requireAuth, (req, res) => {
+  const k = String(req.params.key || "").trim();
+  const val = req.body;
+  if (k === "org") {
+    writeSetting("org", val || {});
+    logAudit(req.user.email, "Updated Organization settings", "Settings", clientIp(req));
+    return res.json({ ok: true });
+  }
+  if (k === "profile") {
+    const clean = { ...(val || {}) };
+    delete clean.history; // audit_logs table is the authoritative history store
+    writeSetting(`profile_${req.user.id}`, clean);
+    if (req.user.role === "admin") writeSetting("profile_global", clean);
+    return res.json({ ok: true });
+  }
+  if (k === "green_api") {
+    if (req.user.role !== "admin") return res.status(403).json({ error: "Only Administrators can update Green API settings" });
+    writeSetting("green_api", val || {});
+    logAudit(req.user.email, "Updated Green API WhatsApp settings", "Security", clientIp(req));
+    return res.json({ ok: true });
+  }
+  return res.status(400).json({ error: "Unknown settings key" });
+});
+
 // ---------- SUBMISSIONS + OPTIONAL GREEN API FORWARD ----------
 app.post("/api/public/forms/:id/submit", async (req, res) => {
-  const form = db.prepare(`SELECT id, title FROM forms WHERE id = ? AND trashed = 0`).get(req.params.id);
+  const form = db.prepare(`SELECT id, title, settings_json FROM forms WHERE id = ? AND trashed = 0`).get(req.params.id);
   if (!form) return res.status(404).json({ error: "Form not found" });
+  const settings = safeJsonParse(form.settings_json || "{}", {});
+  if (settings && settings.status === "Disabled") {
+    return res.status(403).json({ error: "This form is currently closed and not accepting responses." });
+  }
   const entries = Array.isArray(req.body?.entries) ? req.body.entries : [];
-  const subId = "sub_" + Date.now();
+  const subId = "sub_" + Date.now() + "_" + crypto.randomBytes(2).toString("hex");
+  const submittedAt = new Date().toISOString();
   db.prepare(`INSERT INTO submissions (id, form_id, entries_json, submitted_at) VALUES (?, ?, ?, ?)`).run(
-    subId, form.id, JSON.stringify(entries), new Date().toISOString()
+    subId, form.id, JSON.stringify(entries), submittedAt
   );
-  db.prepare(`UPDATE forms SET submissions_count = submissions_count + 1 WHERE id = ?`).run(form.id);
+  db.prepare(`UPDATE forms SET submissions_count = submissions_count + 1, updated_at = ? WHERE id = ?`).run(Date.now(), form.id);
+  logAudit("public", `Form submission on "${form.title}"`, "Submissions", clientIp(req));
 
-  // Server-side Green API forward (keeps token off the browser)
-  const inst = process.env.GREEN_API_INSTANCE;
-  const tok = process.env.GREEN_API_TOKEN;
-  const grp = process.env.GREEN_API_GROUP_ID;
+  // Server-side Green API forward (reads saved SQLite settings first, falls back to env vars)
+  const savedGreen = readSetting("green_api", {}) || {};
+  const inst = (savedGreen.autoSend && savedGreen.instanceId) || process.env.GREEN_API_INSTANCE || "";
+  const tok = (savedGreen.autoSend && savedGreen.token) || process.env.GREEN_API_TOKEN || "";
+  const grp = (savedGreen.autoSend && savedGreen.groupId) || process.env.GREEN_API_GROUP_ID || "";
+  let waStatus = "";
   if (inst && tok && grp) {
     try {
-      const msg = `New Submission: ${form.title}\n` + entries.map((e) => `• ${e.label}: ${e.value}`).join("\n");
-      await fetch(`https://api.green-api.com/waInstance${encodeURIComponent(inst)}/sendMessage/${encodeURIComponent(tok)}`, {
+      const msg = `✅ New Submission: ${form.title}\n` + entries.map((e) => `• ${e.label}: ${e.value}`).join("\n");
+      const r = await fetch(`https://api.green-api.com/waInstance${encodeURIComponent(inst)}/sendMessage/${encodeURIComponent(tok)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ chatId: grp, message: msg })
       });
+      waStatus = r.ok ? `WhatsApp group notified (${savedGreen.groupName || grp})` : "";
     } catch {}
   }
 
-  res.status(201).json({ id: subId, ok: true });
+  res.status(201).json({ id: subId, ok: true, submittedAt, waStatus });
 });
 
 // ---------- AUDIT HISTORY (IP stripped for non-Admin!) ----------
@@ -230,8 +558,29 @@ app.get("/api/history", requireAuth, (req, res) => {
   });
 });
 
-// Serve static frontend files
-app.use(express.static(ROOT_DIR));
+app.post("/api/history", requireAuth, (req, res) => {
+  const { action, category } = req.body || {};
+  if (!action) return res.status(400).json({ error: "Action required" });
+  logAudit(req.user.email, String(action).slice(0, 300), String(category || "Account").slice(0, 60), clientIp(req));
+  res.status(201).json({ ok: true });
+});
+
+// Security: block direct access to backend files & dotfiles
+app.use((req, res, next) => {
+  if (/^\/(server(\/|$)|\.|Dockerfile|docker-compose\.yml)/i.test(req.path)) {
+    return res.status(403).end("Forbidden");
+  }
+  next();
+});
+
+// Serve static frontend files (no-store for HTML/JS/CSS to avoid stale CDN caches)
+app.use(express.static(ROOT_DIR, {
+  setHeaders(res, filePath) {
+    if (/\.(html|js|css|json)$/i.test(filePath)) {
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+    }
+  }
+}));
 
 app.listen(PORT, () => {
   console.log(`JForms server running at http://localhost:${PORT}/ (SQLite: server/data/jforms.db)`);
