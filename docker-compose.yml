@@ -1,0 +1,17 @@
+services:
+  jform:
+    build: .
+    container_name: jform-app
+    restart: unless-stopped
+    ports:
+      - "3004:3004"
+    env_file:
+      - path: ./server/.env
+        required: false
+    environment:
+      - PORT=3004
+    volumes:
+      - jform_data:/app/server/data
+
+volumes:
+  jform_data:
