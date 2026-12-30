@@ -448,9 +448,13 @@
         </div>
 
         <div class="acc-box">
-          <div class="form-field"><label>Time Zone</label><select id="s-tz" class="acc-inline-select" style="width:100%"><option>Asia/Kolkata (GMT+5:30)</option><option>America/New_York (GMT-5)</option><option>America/Los_Angeles (GMT-8)</option><option>Europe/London (GMT+0)</option><option>UTC</option></select></div>
-          <div class="form-field"><label>Language</label><select id="s-lang" class="acc-inline-select" style="width:100%"><option>English (US)</option><option>தமிழ் (Tamil)</option><option>Español</option><option>Français</option><option>Deutsch</option><option>日本語</option></select></div>
-          <div class="form-field"><label>Date Format</label><select id="s-df" class="acc-inline-select" style="width:100%"><option>MM/DD/YYYY</option><option>DD/MM/YYYY</option><option>YYYY-MM-DD</option></select></div>
+          <h4 style="margin-bottom:4px">Regional Preferences</h4>
+          <p style="margin-bottom:14px">Configure your workspace time zone, language, and date display format.</p>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;align-items:end">
+            <div class="form-field" style="margin:0"><label for="s-tz">Time Zone</label><select id="s-tz" class="acc-inline-select" style="width:100%;height:40px;line-height:1.4;padding:8px 12px;font-size:13.5px"><option value="Asia/Kolkata (GMT+5:30)">Asia/Kolkata (GMT+5:30)</option><option value="America/New_York (GMT-5)">America/New_York (GMT-5)</option><option value="America/Los_Angeles (GMT-8)">America/Los_Angeles (GMT-8)</option><option value="Europe/London (GMT+0)">Europe/London (GMT+0)</option><option value="UTC">UTC</option></select></div>
+            <div class="form-field" style="margin:0"><label for="s-lang">Language</label><select id="s-lang" class="acc-inline-select" style="width:100%;height:40px;line-height:1.4;padding:8px 12px;font-size:13.5px"><option value="English (US)">English (US)</option><option value="தமிழ் (Tamil)">தமிழ் (Tamil)</option><option value="Español">Español</option><option value="Français">Français</option><option value="Deutsch">Deutsch</option><option value="日本語">日本語</option></select></div>
+            <div class="form-field" style="margin:0"><label for="s-df">Date Format</label><select id="s-df" class="acc-inline-select" style="width:100%;height:40px;line-height:1.4;padding:8px 12px;font-size:13.5px"><option value="MM/DD/YYYY">MM/DD/YYYY</option><option value="DD/MM/YYYY">DD/MM/YYYY</option><option value="YYYY-MM-DD">YYYY-MM-DD</option></select></div>
+          </div>
         </div>
         <div class="acc-box" style="display:flex;flex-direction:column;gap:14px">
           <div class="acc-box-row"><div><h4>Product Announcements &amp; Offers</h4><p>Receive seasonal offers and new feature updates.</p></div><button type="button" class="acc-toggle ${profile.notifPromos ? "is-on" : ""}" data-tg="notifPromos"></button></div>
@@ -461,7 +465,7 @@
 
         <div class="acc-box" style="margin-top:12px;display:flex;flex-direction:column;gap:12px;border:1px solid rgba(96,165,250,0.28)">
           <div>
-            <h4 style="margin:0 0 4px">Database Backup &amp; Restore <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:rgba(59,130,246,0.18);color:#93c5fd;margin-left:6px">Admin Only</span></h4>
+            <h4 style="margin:0 0 4px">Database Backup &amp; Restore <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(37,99,235,0.16);color:#1d4ed8;border:1px solid rgba(37,99,235,0.32);margin-left:6px">Admin Only</span></h4>
             <p style="margin:0;font-size:12.5px;opacity:0.8">Download a full JSON backup of your SQLite database (users, forms, submissions, settings, audit logs) or restore from a previous backup safely in one transaction.</p>
           </div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">

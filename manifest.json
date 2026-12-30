@@ -1,0 +1,24 @@
+{
+  "name": "Chennai Techs Form",
+  "short_name": "JForms",
+  "description": "Smart Form Builder, Submissions, PDF Reports & WhatsApp Notifications",
+  "start_url": "/index.html#/workspace",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#061538",
+  "theme_color": "#0b1f52",
+  "icons": [
+    {
+      "src": "/assets/img/products/form-builder.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/assets/img/products/tables.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ]
+}
