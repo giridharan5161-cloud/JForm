@@ -458,6 +458,19 @@
           <div class="acc-box-row"><div><h4>Security Notifications</h4><p>Alerts for new logins and password changes.</p></div><button type="button" class="acc-toggle ${profile.notifSecurity ? "is-on" : ""}" data-tg="notifSecurity"></button></div>
         </div>
         <button type="button" class="acc-green-btn" style="align-self:flex-start;height:36px;padding:0 20px" id="s-save">Save Settings &amp; Branding</button>
+
+        <div class="acc-box" style="margin-top:12px;display:flex;flex-direction:column;gap:12px;border:1px solid rgba(96,165,250,0.28)">
+          <div>
+            <h4 style="margin:0 0 4px">Database Backup &amp; Restore <span style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:rgba(59,130,246,0.18);color:#93c5fd;margin-left:6px">Admin Only</span></h4>
+            <p style="margin:0;font-size:12.5px;opacity:0.8">Download a full JSON backup of your SQLite database (users, forms, submissions, settings, audit logs) or restore from a previous backup safely in one transaction.</p>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+            <button type="button" class="acc-green-btn" style="height:34px;padding:0 16px;font-size:12.5px" id="s-db-backup-btn">Download Backup</button>
+            <button type="button" class="acc-cancel-mini" style="height:34px;padding:0 16px;font-size:12.5px" id="s-db-restore-btn">Restore from Backup</button>
+            <input type="file" id="s-db-restore-input" accept="application/json,.json" hidden>
+          </div>
+          <div id="s-db-status" style="font-size:12px;opacity:0.85"></div>
+        </div>
       </div>
     `;
     root.querySelector("#s-tz").value = profile.timezone;
@@ -498,6 +511,79 @@
       saveProfile(`Updated Settings & Organization ("${orgName || "default"}")`, "Settings");
       showToast("Settings & Organization branding saved!");
     };
+
+    const backupBtn = root.querySelector("#s-db-backup-btn");
+    const restoreBtn = root.querySelector("#s-db-restore-btn");
+    const restoreInput = root.querySelector("#s-db-restore-input");
+    const dbStatus = root.querySelector("#s-db-status");
+    if (backupBtn) {
+      backupBtn.onclick = async () => {
+        backupBtn.disabled = true;
+        backupBtn.textContent = "Preparing…";
+        if (dbStatus) dbStatus.textContent = "Exporting SQLite database backup…";
+        try {
+          const tok = localStorage.getItem("jf_auth_token_v1") || "";
+          const res = await fetch("/api/admin/backup", { headers: tok ? { Authorization: `Bearer ${tok}` } : {} });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.error || `HTTP ${res.status}`);
+          }
+          const blob = await res.blob();
+          const cd = res.headers.get("Content-Disposition") || "";
+          const m = cd.match(/filename="([^"]+)"/);
+          const fname = m ? m[1] : `jforms-backup-${new Date().toISOString().slice(0, 10)}.json`;
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(blob);
+          a.download = fname;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+          if (dbStatus) dbStatus.textContent = `Backup downloaded: ${fname}`;
+          showToast(`Database backup downloaded (${fname})!`);
+        } catch (err) {
+          if (dbStatus) dbStatus.textContent = `Backup failed: ${err.message}`;
+          showToast(err.message || "Backup failed");
+        } finally {
+          backupBtn.disabled = false;
+          backupBtn.textContent = "Download Backup";
+        }
+      };
+    }
+    if (restoreBtn && restoreInput) {
+      restoreBtn.onclick = () => restoreInput.click();
+      restoreInput.onchange = async (e) => {
+        const file = e.target.files && e.target.files[0];
+        restoreInput.value = "";
+        if (!file) return;
+        if (!confirm(`Restore database from "${file.name}"? This will replace current tables inside a safe transaction.`)) return;
+        restoreBtn.disabled = true;
+        restoreBtn.textContent = "Restoring…";
+        if (dbStatus) dbStatus.textContent = `Restoring from ${file.name}…`;
+        try {
+          const text = await file.text();
+          const parsed = JSON.parse(text);
+          const tok = localStorage.getItem("jf_auth_token_v1") || "";
+          const res = await fetch("/api/admin/restore", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(tok ? { Authorization: `Bearer ${tok}` } : {})
+            },
+            body: JSON.stringify(parsed)
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          const summary = Object.entries(data.restored || {}).map(([k, v]) => `${k}: ${v}`).join(", ");
+          if (dbStatus) dbStatus.textContent = `Restored successfully (${summary}). Please refresh.`;
+          showToast("Database restored successfully!");
+        } catch (err) {
+          if (dbStatus) dbStatus.textContent = `Restore failed: ${err.message}`;
+          showToast(err.message || "Restore failed");
+        } finally {
+          restoreBtn.disabled = false;
+          restoreBtn.textContent = "Restore from Backup";
+        }
+      };
+    }
   }
 
   function genBase32Secret(len = 24) {

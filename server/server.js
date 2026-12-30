@@ -639,6 +639,67 @@ app.post("/api/public/forms/:id/submit", async (req, res) => {
   res.status(201).json({ id: subId, ok: true, submittedAt, waStatus, emailStatus });
 });
 
+// ---------- DATABASE BACKUP & RESTORE (ADMIN ONLY) ----------
+const BACKUP_TABLES = ["users", "forms", "submissions", "workspace_labels", "workspace_teams", "settings", "audit_logs"];
+
+app.get("/api/admin/backup", requireAuth, requireRole("admin"), (req, res) => {
+  const tables = {};
+  const counts = {};
+  for (const t of BACKUP_TABLES) {
+    const rows = db.prepare(`SELECT * FROM ${t}`).all();
+    tables[t] = rows;
+    counts[t] = rows.length;
+  }
+  const exportedAt = new Date().toISOString();
+  const payload = {
+    format: "jforms-sqlite-backup",
+    version: 1,
+    exportedAt,
+    counts,
+    tables
+  };
+  logAudit(req.user.email, "Downloaded SQLite database backup", "Security", clientIp(req));
+  const fname = `jforms-backup-${exportedAt.slice(0, 10)}.json`;
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="${fname}"`);
+  res.send(JSON.stringify(payload, null, 2));
+});
+
+app.post("/api/admin/restore", requireAuth, requireRole("admin"), (req, res) => {
+  const body = req.body;
+  if (!body || body.format !== "jforms-sqlite-backup" || !body.tables || typeof body.tables !== "object") {
+    return res.status(400).json({ error: "Invalid backup file format. Expected a JForms SQLite backup JSON." });
+  }
+  const restored = {};
+  try {
+    db.exec("PRAGMA foreign_keys = OFF;");
+    db.exec("BEGIN TRANSACTION;");
+    for (const t of BACKUP_TABLES) {
+      if (!Array.isArray(body.tables[t])) continue;
+      const validCols = new Set(db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name));
+      db.exec(`DELETE FROM ${t};`);
+      const rows = body.tables[t];
+      for (const row of rows) {
+        if (!row || typeof row !== "object") continue;
+        const cols = Object.keys(row).filter((k) => validCols.has(k));
+        if (!cols.length) continue;
+        const placeholders = cols.map(() => "?").join(", ");
+        const stmt = db.prepare(`INSERT OR REPLACE INTO ${t} (${cols.join(", ")}) VALUES (${placeholders})`);
+        stmt.run(...cols.map((c) => row[c] === undefined ? null : row[c]));
+      }
+      restored[t] = rows.length;
+    }
+    db.exec("COMMIT;");
+    db.exec("PRAGMA foreign_keys = ON;");
+  } catch (err) {
+    try { db.exec("ROLLBACK;"); } catch {}
+    try { db.exec("PRAGMA foreign_keys = ON;"); } catch {}
+    return res.status(500).json({ error: `Restore failed (rolled back safely): ${err.message || err}` });
+  }
+  logAudit(req.user.email, "Restored SQLite database from backup", "Security", clientIp(req));
+  return res.json({ ok: true, restored });
+});
+
 // ---------- AUDIT HISTORY (IP stripped for non-Admin!) ----------
 app.get("/api/history", requireAuth, (req, res) => {
   const page = Math.max(1, Number(req.query.page || 1));
