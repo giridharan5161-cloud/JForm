@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+server/node_modules/
+
+# Environment & Secrets
+.env
+server/.env
+*.env.local
+
+# SQLite Database Files
+server/data/*.db
+server/data/*.db-shm
+server/data/*.db-wal
+
+# Logs & OS junk
+*.log
+.DS_Store
+Thumbs.db

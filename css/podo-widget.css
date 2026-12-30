@@ -1,0 +1,273 @@
+/* ==========================================================================
+   Floating Bottom-Right "Ask Podo anything" Widget & Interactive Chat Drawer
+   ========================================================================== */
+
+.podo-float-anchor {
+  position: fixed;
+  right: 22px;
+  bottom: 18px;
+  z-index: var(--z-podo-widget);
+}
+
+.podo-pill {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 6px 8px 6px 8px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    -8px 2px 24px rgba(121, 35, 221, 0.22),
+    8px 2px 24px rgba(255, 157, 92, 0.32),
+    0 6px 20px rgba(10, 21, 81, 0.14);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+}
+
+.podo-pill:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    -10px 4px 28px rgba(121, 35, 221, 0.28),
+    10px 4px 28px rgba(255, 157, 92, 0.38),
+    0 8px 24px rgba(10, 21, 81, 0.18);
+}
+
+.podo-pill-avatar {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #f3e8ff, #ffedd5);
+  overflow: visible;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+
+.podo-pill-avatar img {
+  position: absolute;
+  bottom: -1px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 42px;
+  height: auto;
+  pointer-events: none;
+}
+
+.podo-pill-input {
+  min-width: 140px;
+  text-align: left;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: rgba(1, 16, 92, 0.56);
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+.podo-talk-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #0a1551;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+.podo-talk-btn:hover {
+  background: #172770;
+}
+
+.voice-animated-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 14px;
+}
+
+.voice-bar {
+  width: 2.5px;
+  height: 8px;
+  border-radius: 99px;
+  background: #ffffff;
+  animation: voice-wave 1.1s ease-in-out infinite;
+}
+
+.voice-bar:nth-child(1) { height: 6px; animation-delay: 0s; }
+.voice-bar:nth-child(2) { height: 12px; animation-delay: 0.2s; }
+.voice-bar:nth-child(3) { height: 7px; animation-delay: 0.4s; }
+
+@keyframes voice-wave {
+  0%, 100% { transform: scaleY(0.65); }
+  50%      { transform: scaleY(1.15); }
+}
+
+/* Interactive Podo Chat Drawer */
+.podo-drawer {
+  position: fixed;
+  right: 22px;
+  bottom: 82px;
+  width: 370px;
+  max-width: calc(100vw - 24px);
+  height: 490px;
+  max-height: calc(100vh - 130px);
+  background: #ffffff;
+  border: 1px solid var(--jfv-navy-100);
+  border-radius: 16px;
+  box-shadow: 0 20px 56px rgba(10, 21, 81, 0.22);
+  z-index: var(--z-podo-drawer);
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+  animation: modal-pop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.podo-drawer.is-open {
+  display: flex;
+}
+
+.podo-drawer-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  background: linear-gradient(120deg, #0a1551 0%, #261f73 65%, #4a1e8f 100%);
+  color: #ffffff;
+}
+
+.podo-drawer-header img {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+  object-fit: contain;
+}
+
+.podo-drawer-header-meta {
+  flex: 1;
+}
+
+.podo-drawer-header-meta strong {
+  display: block;
+  font-size: 14.5px;
+}
+
+.podo-drawer-header-meta span {
+  font-size: 11.5px;
+  opacity: 0.82;
+}
+
+.podo-drawer-close {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+
+.podo-drawer-close:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.podo-messages {
+  flex: 1;
+  padding: 14px 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--jfv-navy-25);
+}
+
+.podo-msg {
+  max-width: 86%;
+  padding: 10px 13px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  line-height: 1.42;
+}
+
+.podo-msg--bot {
+  align-self: flex-start;
+  background: #ffffff;
+  border: 1px solid var(--jfv-navy-100);
+  color: var(--jfv-navy-700);
+  border-bottom-left-radius: 4px;
+}
+
+.podo-msg--user {
+  align-self: flex-end;
+  background: var(--jfv-navy-700);
+  color: #ffffff;
+  border-bottom-right-radius: 4px;
+}
+
+.podo-quick-replies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--jfv-navy-100);
+  background: #fff;
+}
+
+.podo-quick-btn {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--jfv-navy-200);
+  background: var(--jfv-navy-25);
+  color: var(--jfv-navy-700);
+  font-size: 12px;
+  font-weight: 500;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.podo-quick-btn:hover {
+  background: var(--jfv-navy-50);
+  border-color: var(--jfv-navy-300);
+}
+
+.podo-composer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--jfv-navy-100);
+  background: #fff;
+}
+
+.podo-composer input {
+  flex: 1;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--jfv-navy-200);
+  font-size: 13px;
+  outline: none;
+}
+
+.podo-composer input:focus {
+  border-color: var(--jfv-purple-500);
+}
+
+.podo-send-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--jfv-navy-700);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.podo-send-btn:hover {
+  background: var(--jfv-purple-500);
+}

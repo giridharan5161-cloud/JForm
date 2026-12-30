@@ -1,0 +1,16 @@
+{
+  "name": "jforms-backend",
+  "version": "1.0.0",
+  "description": "Chennai Techs Form (JForms) — Node.js + Express + SQLite backend",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.7.0",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "nodemailer": "^6.9.16"
+  }
+}

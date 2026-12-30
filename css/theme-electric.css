@@ -1,0 +1,1212 @@
+/* ==========================================================================
+   "Shiny Navy Blue" Theme System — Light & Dark Modes
+   Core Palette:
+     • Deep Midnight Navy : #061538
+     • Royal Sapphire Navy: #0B2A6F
+     • Luminous Blue Sheen: #3B82F6 / #60A5FA
+     • Crisp Silver-White : #FFFFFF
+   Applies consistently across index.html, builder.html, and account.html
+   ========================================================================== */
+
+:root,
+:root[data-theme="light"] {
+  /* Palette Core */
+  --ee-chateau: #9aa7bd;
+  --ee-chateau-light: #d3dbe8;
+  --ee-chateau-soft: #eef2f8;
+  --ee-chateau-deep: #465570;
+  --ee-boston: #0f3278;
+  --ee-boston-hover: #17439c;
+  --ee-boston-active: #092050;
+  --ee-boston-bright: #3b82f6;
+  --ee-boston-tint: rgba(15, 50, 120, 0.11);
+  --ee-boston-border: rgba(37, 99, 235, 0.34);
+  --ee-white: #ffffff;
+
+  /* Semantic Surfaces (Light) */
+  --ee-bg: #f6f8fc;
+  --ee-canvas: #eef2f8;
+  --ee-sidebar: #e9eef7;
+  --ee-surface: #ffffff;
+  --ee-surface-elevated: #ffffff;
+  --ee-surface-hover: #e3eaf6;
+  --ee-surface-active: rgba(15, 50, 120, 0.13);
+  --ee-border: #d4dceb;
+  --ee-border-strong: #b4c2dc;
+  --ee-text: #0a1936;
+  --ee-text-secondary: #3f4f6d;
+  --ee-text-muted: #6c7c99;
+  --ee-shadow-sm: 0 2px 10px rgba(8, 25, 62, 0.08);
+  --ee-shadow-md: 0 10px 28px rgba(8, 25, 62, 0.14);
+  --ee-shadow-lg: 0 20px 54px rgba(8, 25, 62, 0.22);
+  --ee-banner-bg: linear-gradient(125deg, #071940 0%, #0f3480 48%, #2563eb 100%);
+  --ee-bar-bg: linear-gradient(135deg, #071940 0%, #103582 52%, #1d4ed8 100%);
+  --ee-acc-outer-bg: radial-gradient(circle at 18% 12%, #1c4eb8 0%, #0b2459 42%, #050f29 100%);
+  --ee-acc-header-bg: rgba(6, 18, 46, 0.92);
+  --ee-acc-sidebar-bg: #e8edf6;
+  --ee-wordmark: #0a1936;
+  --ee-logo-dot: #2563eb;
+  --ee-modal-grad:
+    radial-gradient(at 6% 0%, rgba(37, 99, 235, 0.22) 0%, transparent 40%),
+    radial-gradient(at 98% 18%, rgba(15, 50, 120, 0.18) 0%, transparent 42%),
+    radial-gradient(at 35% 100%, rgba(96, 165, 250, 0.22) 0%, transparent 44%),
+    #ffffff;
+  --ee-glow-grad: linear-gradient(90deg, #0b2a6f 0%, #3b82f6 25%, #93c5fd 50%, #1d4ed8 75%, #60a5fa 100%);
+  --ee-glow-shadow: -8px 4px 28px rgba(15, 50, 120, 0.28), 8px 4px 28px rgba(59, 130, 246, 0.26);
+
+  /* Remap legacy tokens seamlessly */
+  --jfv-white: var(--ee-surface);
+  --jfv-navy-25: #f3f6fb;
+  --jfv-navy-50: var(--ee-sidebar);
+  --jfv-navy-75: #e4ebf6;
+  --jfv-navy-100: var(--ee-border);
+  --jfv-navy-200: var(--ee-border-strong);
+  --jfv-navy-300: var(--ee-text-muted);
+  --jfv-navy-400: var(--ee-text-secondary);
+  --jfv-navy-500: #293c61;
+  --jfv-navy-600: #16294d;
+  --jfv-navy-700: var(--ee-text);
+  --jfv-navy-800: #06122b;
+  --jfv-orange-500: var(--ee-boston);
+  --jfv-orange-600: var(--ee-boston-hover);
+  --jfv-orange-700: var(--ee-boston-active);
+  --jfv-blue-500: var(--ee-boston-bright);
+  --jfv-blue-600: var(--ee-boston-hover);
+  --jfv-green-btn: var(--ee-boston);
+  --jfv-green-btn-hover: var(--ee-boston-hover);
+  --jf-header-bg-sticky: rgba(255, 255, 255, 0.94);
+  --jf-header-nav-menu: var(--ee-text);
+  --jf-header-nav-menu-hover: var(--ee-boston-bright);
+  --jf-header-nav-menu-active: var(--ee-boston);
+  --jf-hamburger-menu: var(--ee-text-secondary);
+}
+
+:root[data-theme="dark"] {
+  /* Semantic Surfaces (Shiny Midnight Navy) */
+  --ee-bg: #040b1d;
+  --ee-canvas: #050d22;
+  --ee-sidebar: #07122e;
+  --ee-surface: #0b1b42;
+  --ee-surface-elevated: #102454;
+  --ee-surface-hover: #152e68;
+  --ee-surface-active: rgba(59, 130, 246, 0.24);
+  --ee-border: #1d356b;
+  --ee-border-strong: #2c4e94;
+  --ee-text: #f8fbff;
+  --ee-text-secondary: #c9d6ee;
+  --ee-text-muted: #93a7cb;
+  --ee-boston: #3b82f6;
+  --ee-boston-hover: #60a5fa;
+  --ee-boston-active: #1d4ed8;
+  --ee-boston-tint: rgba(59, 130, 246, 0.18);
+  --ee-boston-border: rgba(96, 165, 250, 0.45);
+  --ee-shadow-sm: 0 2px 12px rgba(0, 8, 28, 0.45);
+  --ee-shadow-md: 0 12px 34px rgba(0, 8, 28, 0.6);
+  --ee-shadow-lg: 0 24px 64px rgba(0, 8, 28, 0.78);
+  --ee-banner-bg: linear-gradient(125deg, #05112e 0%, #0d2e75 50%, #1d4ed8 100%);
+  --ee-bar-bg: linear-gradient(135deg, #061436 0%, #0e327e 50%, #2563eb 100%);
+  --ee-acc-outer-bg: radial-gradient(circle at 20% 10%, #173f99 0%, #071638 45%, #030816 100%);
+  --ee-acc-header-bg: rgba(4, 11, 29, 0.94);
+  --ee-acc-sidebar-bg: #081534;
+  --ee-wordmark: #f1f5ff;
+  --ee-logo-dot: #60a5fa;
+  --ee-modal-grad:
+    radial-gradient(at 8% 0%, rgba(59, 130, 246, 0.32) 0%, transparent 42%),
+    radial-gradient(at 96% 18%, rgba(96, 165, 250, 0.18) 0%, transparent 44%),
+    radial-gradient(at 40% 100%, rgba(29, 78, 216, 0.24) 0%, transparent 46%),
+    #0a183b;
+  --ee-glow-grad: linear-gradient(90deg, #1d4ed8 0%, #60a5fa 25%, #bfdbfe 50%, #2563eb 75%, #60a5fa 100%);
+  --ee-glow-shadow: -8px 4px 32px rgba(37, 99, 235, 0.42), 8px 4px 32px rgba(96, 165, 250, 0.26);
+
+  /* Remap legacy tokens */
+  --jfv-white: var(--ee-surface);
+  --jfv-navy-25: #07122e;
+  --jfv-navy-50: #0b1b42;
+  --jfv-navy-75: #102454;
+  --jfv-navy-100: var(--ee-border);
+  --jfv-navy-200: var(--ee-border-strong);
+  --jfv-navy-300: var(--ee-text-muted);
+  --jfv-navy-400: var(--ee-text-secondary);
+  --jfv-navy-500: #bfd0ee;
+  --jfv-navy-600: #dce6fa;
+  --jfv-navy-700: var(--ee-text);
+  --jfv-navy-800: #ffffff;
+  --jfv-orange-500: var(--ee-boston);
+  --jfv-orange-600: var(--ee-boston-hover);
+  --jfv-orange-700: var(--ee-boston-active);
+  --jfv-blue-500: #60a5fa;
+  --jfv-blue-600: #93c5fd;
+  --jfv-green-btn: var(--ee-boston);
+  --jfv-green-btn-hover: var(--ee-boston-hover);
+  --jf-header-bg-sticky: rgba(5, 13, 34, 0.92);
+  --jf-header-nav-menu: var(--ee-text);
+  --jf-header-nav-menu-hover: #60a5fa;
+  --jf-header-nav-menu-active: #60a5fa;
+  --jf-hamburger-menu: var(--ee-text-secondary);
+}
+
+/* Smooth theme transition */
+html, body, header, aside, main, section, .lsApp-toolbar, .lsApp-sidebar,
+.fb-form-card, .acc-card, .acc-main, .acc-sidebar, .jf-dialog,
+.templateSuggestionModal, .workspace-empty-state, .workspace-empty-card,
+.podo-pill, .podo-drawer, .jf-dropdown, .toolbar-popover, .org-modal {
+  transition: background-color 0.22s ease, color 0.18s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+/* ==========================================================================
+   SLEEK LIGHT / DARK THEME TOGGLE BUTTON
+   ========================================================================== */
+.theme-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--ee-border-strong);
+  background: var(--ee-surface-elevated);
+  color: var(--ee-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: var(--ee-shadow-sm);
+  transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.12s ease, color 0.18s ease;
+}
+
+.theme-toggle-btn:hover {
+  border-color: var(--ee-boston);
+  background: var(--ee-boston-tint);
+  color: var(--ee-boston);
+}
+
+.theme-toggle-btn:active {
+  transform: scale(0.96);
+}
+
+.theme-toggle-btn .tt-icon {
+  display: grid;
+  place-items: center;
+  color: var(--ee-boston);
+}
+
+/* On Account page dark/blue header keep toggle crisp translucent glass */
+.acc-header .theme-toggle-btn {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.26);
+  color: #ffffff;
+}
+
+.acc-header .theme-toggle-btn:hover {
+  background: rgba(61, 152, 180, 0.35);
+  border-color: #58b8d6;
+}
+
+.acc-header .theme-toggle-btn .tt-icon {
+  color: #8ee0fa;
+}
+
+/* ==========================================================================
+   DYNAMIC BRAND SVG WORDMARK (Adapts cleanly between Light & Dark!)
+   ========================================================================== */
+svg.jfRHeader-logo-svg g:last-child,
+svg.jfRHeader-logo-svg g:last-child path,
+svg.jfRHeader-logo-svg g:last-child text {
+  fill: var(--ee-wordmark) !important;
+}
+
+.acc-header svg.jfRHeader-logo-svg g:last-child,
+.acc-header svg.jfRHeader-logo-svg g:last-child path,
+.acc-header svg.jfRHeader-logo-svg g:last-child text {
+  fill: #ffffff !important;
+}
+
+svg.jfRHeader-logo-svg g:first-child path:last-child {
+  fill: var(--ee-logo-dot) !important;
+}
+
+/* ==========================================================================
+   WORKSPACE HEADER
+   ========================================================================== */
+
+.jfRHeader {
+  background: var(--jf-header-bg-sticky) !important;
+  border-bottom: 1px solid var(--ee-border) !important;
+  backdrop-filter: blur(10px);
+}
+
+.app-picker-trigger {
+  background: var(--ee-surface-elevated) !important;
+  border: 1px solid var(--ee-border) !important;
+  color: var(--ee-text) !important;
+}
+
+.app-picker-trigger:hover {
+  border-color: var(--ee-boston) !important;
+  background: var(--ee-boston-tint) !important;
+}
+
+.jfRHeader-loginBtn {
+  color: var(--ee-text) !important;
+}
+
+.jfRHeader-loginBtn:hover {
+  background: var(--ee-surface-hover) !important;
+  color: var(--ee-boston) !important;
+}
+
+.jfRHeader-signupBtn,
+.btn-orange,
+.createAssetButton {
+  background: var(--ee-boston) !important;
+  color: #ffffff !important;
+  box-shadow: 0 3px 10px rgba(61, 152, 180, 0.28) !important;
+}
+
+.jfRHeader-signupBtn:hover,
+.btn-orange:hover,
+.createAssetButton:hover {
+  background: var(--ee-boston-hover) !important;
+}
+
+.btn-navy {
+  background: #1f2e3d !important;
+  color: #ffffff !important;
+}
+
+:root[data-theme="dark"] .btn-navy {
+  background: var(--ee-boston) !important;
+  color: #0b141c !important;
+}
+
+.btn-outline {
+  background: var(--ee-surface) !important;
+  border-color: var(--ee-border-strong) !important;
+  color: var(--ee-text) !important;
+}
+
+.btn-outline:hover {
+  border-color: var(--ee-boston) !important;
+  background: var(--ee-boston-tint) !important;
+  color: var(--ee-boston) !important;
+}
+
+/* Header dropdowns & Mega-menus */
+.jf-dropdown,
+.toolbar-popover,
+.jf-account-menu,
+.fb-mode-menu,
+.mobile-nav-drawer {
+  background: var(--ee-surface-elevated) !important;
+  border-color: var(--ee-border) !important;
+  color: var(--ee-text) !important;
+  box-shadow: var(--ee-shadow-lg) !important;
+}
+
+.mega-template-card,
+.mega-support-card,
+.appPicker-createTeamBtn {
+  background: var(--ee-surface) !important;
+  border-color: var(--ee-border) !important;
+  color: var(--ee-text) !important;
+}
+
+.mega-template-card strong,
+.mega-int-item strong,
+.mega-product-item strong,
+.appPicker-item,
+.jf-acct-item,
+.fb-mode-item,
+.mobile-nav-item {
+  color: var(--ee-text) !important;
+}
+
+.appPicker-item.is-active {
+  background: var(--ee-surface-active) !important;
+  color: var(--ee-boston) !important;
+}
+
+.appPicker-item:hover,
+.mega-int-item:hover,
+.mega-product-item:hover,
+.mega-side-link:hover,
+.mega-int-catBtn:hover,
+.mega-int-catBtn.is-active,
+.jf-acct-item:hover,
+.fb-mode-item:hover,
+.popover-option:hover,
+.popover-check:hover {
+  background: var(--ee-surface-hover) !important;
+}
+
+.popover-option.is-active {
+  background: var(--ee-surface-active) !important;
+  color: var(--ee-boston) !important;
+}
+
+/* ==========================================================================
+   SIDEBAR, TOOLBAR & MAIN WORKSPACE
+   ========================================================================== */
+body,
+.app-shell,
+.lsApp-body,
+.lsApp-content,
+.workspace-stage-scroll {
+  background: var(--ee-bg) !important;
+  color: var(--ee-text) !important;
+}
+
+.lsApp-sidebar {
+  background: var(--ee-sidebar) !important;
+  border-right-color: var(--ee-border) !important;
+}
+
+.sidebar-connector-pill {
+  background: var(--ee-surface) !important;
+  border-color: var(--ee-border) !important;
+}
+
+.sidebar-connector-pill:hover {
+  border-color: var(--ee-boston) !important;
+}
+
+.sidebar-connector-text,
+.sidebar-item {
+  color: var(--ee-text) !important;
+}
+
+.sidebar-item:hover {
+  background: var(--ee-surface-hover) !important;
+}
+
+.sidebar-item.is-selected {
+  background: var(--ee-surface-active) !important;
+  color: var(--ee-boston) !important;
+}
+
+.sidebar-item.is-selected .sidebar-item-icon {
+  color: var(--ee-boston) !important;
+}
+
+.sidebar-item-count {
+  background: var(--ee-surface-hover) !important;
+  color: var(--ee-text-secondary) !important;
+}
+
+.sidebar-divider {
+  background: var(--ee-border) !important;
+}
+
+/* Toolbar */
+.lsApp-toolbar {
+  background: var(--ee-surface) !important;
+  border-bottom-color: var(--ee-border) !important;
+}
+
+.multipleAssetFilter-cta,
+.sort-trigger-btn,
+.sb-folderToggle,
+.sb-input,
+.view-toggle,
+.view-toggle-btn {
+  background: var(--ee-surface-elevated) !important;
+  border-color: var(--ee-border) !important;
+  color: var(--ee-text) !important;
+}
+
+.multipleAssetFilter-cta:hover,
+.sort-trigger-btn:hover,
+.sb-folderToggle:hover {
+  border-color: var(--ee-boston) !important;
+}
+
+.multipleAssetFilter-cta.has-active {
+  background: var(--ee-boston-tint) !important;
+  border-color: var(--ee-boston) !important;
+  color: var(--ee-boston) !important;
+}
+
+.view-toggle-btn.is-active {
+  background: var(--ee-boston-tint) !important;
+  color: var(--ee-boston) !important;
+}
+
+.sb-input input {
+  color: var(--ee-text) !important;
+}
+
+/* Empty State & Product Cards */
+.workspace-empty-state {
+  background: var(--ee-bg) !important;
+  color: var(--ee-text) !important;
+}
+
+:root[data-theme="dark"] .workspace-empty-state {
+  background: radial-gradient(ellipse at 50% 0%, #102a66 0%, #061334 55%, #020816 100%) !important;
+}
+
+:root[data-theme="dark"] .workspace-empty-card {
+  background: rgba(11, 27, 66, 0.72) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-color: rgba(96, 165, 250, 0.24) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 8px 24px rgba(0, 8, 28, 0.45) !important;
+}
+
+:root[data-theme="dark"] .workspace-empty-card:hover {
+  background: rgba(19, 45, 107, 0.86) !important;
+  border-color: rgba(96, 165, 250, 0.65) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 12px 30px rgba(37, 99, 235, 0.34) !important;
+}
+
+.workspace-empty-snowflake {
+  color: var(--ee-chateau) !important;
+  opacity: 0.35 !important;
+}
+
+.workspace-podo-fade {
+  background: linear-gradient(to top, var(--ee-bg) 18%, transparent 100%) !important;
+}
+
+:root[data-theme="dark"] .workspace-empty-glow {
+  opacity: 0.16 !important;
+  filter: hue-rotate(15deg) saturate(1.1) blur(6px);
+}
+
+:root[data-theme="dark"] .workspace-podo-fade {
+  background: linear-gradient(to top, #0e141b 32%, rgba(14, 20, 27, 0.72) 68%, transparent 100%) !important;
+  height: 46px !important;
+}
+
+.workspace-empty-state h2,
+.workspace-empty-card-name {
+  color: var(--ee-text) !important;
+}
+
+.workspace-empty-description,
+.workspace-empty-card-description {
+  color: var(--ee-text-secondary) !important;
+}
+
+.workspace-empty-card {
+  background: var(--ee-surface) !important;
+  border-color: var(--ee-border) !important;
+  box-shadow: var(--ee-shadow-sm);
+}
+
+.workspace-empty-card:hover {
+  border-color: var(--ee-boston) !important;
+  box-shadow: 0 10px 24px rgba(61, 152, 180, 0.16) !important;
+}
+
+/* Populated asset rows & cards */
+.asset-row,
+.asset-card,
+.asset-btn-open,
+.bulk-bar {
+  background: var(--ee-surface) !important;
+  border-color: var(--ee-border) !important;
+  color: var(--ee-text) !important;
+}
+
+.asset-row:hover,
+.asset-card:hover {
+  border-color: var(--ee-boston) !important;
+}
+
+.asset-type-pill,
+.asset-label-tag,
+.workspace-view-count {
+  background: var(--ee-surface-hover) !important;
+  border-color: var(--ee-border) !important;
+  color: var(--ee-text-secondary) !important;
+}
+
+/* ==========================================================================
+   MODALS: AI "Describe your form" + Secondary Dialogs
+   ========================================================================== */
+.templateSuggestionModal,
+.templateSuggestionModal[data-theme] {
+  background: var(--ee-modal-grad) !important;
+  box-shadow: var(--ee-shadow-lg) !important;
+  border: 1px solid var(--ee-border) !important;
+}
+
+.tsm-heading-wrap h2,
+.tsm-option-title {
+  color: var(--ee-text) !important;
+}
+
+.tsm-heading-wrap p,
+.tsm-option-sub {
+  color: var(--ee-text-secondary) !important;
+}
+
+.glow-wrapper {
+  background: var(--ee-glow-grad) !important;
+  background-size: 200% 100% !important;
+  box-shadow: var(--ee-glow-shadow) !important;
+}
+
+.glow-inner {
+  background: var(--ee-surface) !important;
+}
+
+.tsm-textarea {
+  color: var(--ee-text) !important;
+}
+
+.tsm-pill-btn {
+  background: var(--ee-surface-elevated) !important;
+  border-color: var(--ee-border-strong) !important;
+  color: var(--ee-text) !important;
+}
+
+.tsm-pill-btn:hover {
+  border-color: var(--ee-boston) !important;
+  color: var(--ee-boston) !important;
+}
+
+.tsm-talk-btn {
+  border-color: var(--ee-boston) !important;
+  color: var(--ee-boston) !important;
+}
+
+.tsm-talk-btn:hover {
+  background: var(--ee-boston-tint) !important;
+}
+
+.tsm-create-btn {
+  background: var(--ee-boston) !important;
+  color: #ffffff !important;
+}
+
+.tsm-create-btn:hover {
+  background: var(--ee-boston-hover) !important;
+}
+
+.tsm-chip-btn {
+  border-color: var(--ee-boston-border) !important;
+  background: var(--ee-boston-tint) !important;
+  color: var(--ee-boston) !important;
+}
+
+.tsm-chip-btn:hover {
+  border-color: var(--ee-boston) !important;
+  background: rgba(61, 152, 180, 0.2) !important;
+}
+
+.tsm-option-card {
+  background: var(--ee-surface) !important;
+  border-color: var(--ee-border) !important;
+  box-shadow: var(--ee-shadow-sm) !important;
+}
+
+.tsm-option-card:hover {
+  border-color: var(--ee-boston) !important;
+  box-shadow: 0 12px 26px rgba(61, 152, 180, 0.18) !important;
+}
+
+.tsm-option-art--blank {
+  background: var(--ee-surface-hover) !important;
+  color: var(--ee-chateau) !important;
+}
+
+.modal-close-btn {
+  background: var(--ee-surface-hover) !important;
+  color: var(--ee-text-secondary) !important;
+}
+
+.modal-close-btn:hover {
+  background: var(--ee-boston-tint) !important;
+  color: var(--ee-boston) !important;
+}
+
+/* Secondary dialogs */
+.jf-dialog,
+.org-modal,
+.product-picker-card,
+.template-gallery-card,
+.connector-card,
+.pricing-card,
+.auth-social-btn {
+  background: var(--ee-surface) !important;
+  border-color: var(--ee-border) !important;
+  color: var(--ee-text) !important;
+}
+
+.jf-dialog-header,
+.jf-dialog-footer,
+.org-header,
+.org-divider {
+  border-color: var(--ee-border) !important;
+}
+
+.jf-dialog-footer {
+  background: var(--ee-sidebar) !important;
+}
+
+.jf-dialog-header h3,
+.org-header h3,
+.org-field-label,
+.form-field label,
+.product-picker-card strong,
+.template-gallery-card strong,
+.connector-card-info strong,
+.pricing-price {
+  color: var(--ee-text) !important;
+}
+
+.form-field input,
+.form-field textarea,
+.form-field select,
+.org-input,
+.org-select,
+.code-copy-box,
+.preview-field,
+.preview-field input,
+.asset-preview-sheet {
+  background: var(--ee-canvas) !important;
+  border-color: var(--ee-border) !important;
+  color: var(--ee-text) !important;
+}
+
+.pricing-card.is-popular {
+  border-color: var(--ee-boston) !important;
+  box-shadow: 0 10px 26px rgba(61, 152, 180, 0.2) !important;
+}
+
+.billing-toggle {
+  background: var(--ee-sidebar) !important;
+  border-color: var(--ee-border) !important;
+}
+
+.billing-toggle button.is-active {
+  background: var(--ee-boston) !important;
+  color: #fff !important;
+}
+
+/* ==========================================================================
+   FLOATING PODO / COPILOT WIDGET & DRAWER
+   ========================================================================== */
+.podo-pill {
+  background: var(--ee-surface-elevated) !important;
+  border: 1.5px solid var(--ee-boston-border) !important;
+  box-shadow:
+    -6px 4px 24px rgba(61, 152, 180, 0.26),
+    6px 4px 24px rgba(165, 170, 179, 0.24),
+    var(--ee-shadow-md) !important;
+}
+
+.podo-pill-input {
+  color: var(--ee-text-secondary) !important;
+}
+
+.podo-talk-btn {
+  background: var(--ee-boston) !important;
+  color: #ffffff !important;
+}
+
+.podo-talk-btn:hover {
+  background: var(--ee-boston-hover) !important;
+}
+
+.podo-drawer {
+  background: var(--ee-surface) !important;
+  border-color: var(--ee-border) !important;
+}
+
+.podo-drawer-header {
+  background: var(--ee-banner-bg) !important;
+}
+
+.podo-messages {
+  background: var(--ee-canvas) !important;
+}
+
+.podo-msg--bot {
+  background: var(--ee-surface) !important;
+  border-color: var(--ee-border) !important;
+  color: var(--ee-text) !important;
+}
+
+.podo-msg--user {
+  background: var(--ee-boston) !important;
+  color: #ffffff !important;
+}
+
+.podo-quick-replies,
+.podo-composer {
+  background: var(--ee-surface) !important;
+  border-top-color: var(--ee-border) !important;
+}
+
+.podo-quick-btn,
+.podo-composer input {
+  background: var(--ee-canvas) !important;
+  border-color: var(--ee-border) !important;
+  color: var(--ee-text) !important;
+}
+
+.podo-send-btn {
+  background: var(--ee-boston) !important;
+}
+
+/* ==========================================================================
+   FORM BUILDER (builder.html) — Electric Energy Re-theme
+   ========================================================================== */
+body.fb-body,
+.fb-canvas-scroll {
+  background: var(--ee-canvas) !important;
+  color: var(--ee-text) !important;
+}
+
+.fb-header {
+  background: var(--jf-header-bg-sticky) !important;
+  border-bottom-color: var(--ee-border) !important;
+}
+
+.fb-title-input {
+  color: var(--ee-text) !important;
+}
+
+.fb-mode-btn,
+.fb-pill-action {
+  color: var(--ee-text) !important;
+  background: var(--ee-surface-hover) !important;
+}
+
+.fb-mode-btn:hover,
+.fb-pill-action:hover {
+  background: var(--ee-boston-tint) !important;
+  color: var(--ee-boston) !important;
+}
+
+.fb-save-status {
+  color: var(--ee-boston) !important;
+}
+
+/* Electric Boston Blue Action Bar (replaces orange bar!) */
+.fb-orange-bar {
+  background: var(--ee-bar-bg) !important;
+}
+
+.fb-switch::after {
+  background: var(--ee-boston) !important;
+}
+
+/* Left Form Elements Sidebar */
+.fb-elements-panel,
+.fb-right-drawer {
+  background: #1a2430 !important;
+}
+
+.fb-elements-header,
+.fb-elements-tabs,
+.fb-el-section-title,
+.fb-drawer-head {
+  background: #131b24 !important;
+  border-color: #283545 !important;
+}
+
+.fb-el-tab.is-active {
+  border-bottom-color: var(--ee-boston-bright) !important;
+}
+
+.fb-el-item {
+  background: #1a2430 !important;
+  border-bottom-color: rgba(165, 170, 179, 0.14) !important;
+}
+
+.fb-el-item:hover {
+  background: #233344 !important;
+}
+
+.fb-el-search-box {
+  background: #243242 !important;
+}
+
+.fb-el-badge-new {
+  background: var(--ee-boston) !important;
+}
+
+.fb-add-element-pill,
+.fb-right-rail {
+  background: #16222e !important;
+  border: 1px solid #2b3c4f !important;
+}
+
+.fb-add-logo-btn {
+  background: var(--ee-boston-tint) !important;
+  color: var(--ee-boston) !important;
+  border: 1px solid var(--ee-boston-border) !important;
+}
+
+/* Builder Form Card */
+.fb-form-card,
+.fb-alt-view {
+  background: var(--ee-surface) !important;
+  border-color: var(--ee-border) !important;
+  color: var(--ee-text) !important;
+}
+
+.fb-form-header {
+  border-bottom-color: var(--ee-border) !important;
+}
+
+.fb-form-header-title,
+.fb-heading-el h3,
+.fb-field-label,
+.fb-upload-drop strong,
+.fb-alt-view h2 {
+  color: var(--ee-text) !important;
+}
+
+.fb-input,
+.fb-textarea {
+  background: var(--ee-canvas) !important;
+  border-color: var(--ee-border-strong) !important;
+  color: var(--ee-text) !important;
+}
+
+.fb-upload-drop {
+  background: var(--ee-canvas) !important;
+  border-color: var(--ee-chateau) !important;
+}
+
+.fb-field.is-selected:not(.is-preview) {
+  border-color: var(--ee-boston) !important;
+}
+
+.fb-field-toolbar,
+.fb-scale-num.is-on,
+.fb-submit-btn {
+  background: var(--ee-boston) !important;
+  border-color: var(--ee-boston) !important;
+}
+
+.fb-add-page-link {
+  color: var(--ee-boston) !important;
+}
+
+.fb-branding-notice {
+  background: var(--ee-surface) !important;
+  border-color: var(--ee-boston-border) !important;
+  color: var(--ee-text-secondary) !important;
+}
+
+.fb-branding-footer {
+  background: #14222e !important;
+}
+
+.fb-branding-cta {
+  background: var(--ee-boston) !important;
+}
+
+.fb-copilot-pill {
+  background: linear-gradient(110deg, var(--ee-surface-elevated) 0%, var(--ee-boston-tint) 100%) !important;
+  border: 1.5px solid var(--ee-boston-border) !important;
+  color: var(--ee-text) !important;
+}
+
+.org-gear-badge {
+  background: var(--ee-boston) !important;
+}
+
+.org-upload-zone {
+  background: var(--ee-canvas) !important;
+  border-color: var(--ee-border-strong) !important;
+}
+
+.org-upload-zone strong {
+  color: var(--ee-boston) !important;
+}
+
+.org-save-btn.is-ready {
+  background: var(--ee-boston) !important;
+}
+
+/* ==========================================================================
+   ACCOUNT SETTINGS PAGE (account.html) — Electric Energy Re-theme
+   ========================================================================== */
+body.acc-body {
+  background: var(--ee-acc-outer-bg) !important;
+  color: var(--ee-text) !important;
+}
+
+.acc-header {
+  background: transparent !important;
+}
+
+.acc-card {
+  background: var(--ee-surface) !important;
+  border: 1px solid var(--ee-border) !important;
+  box-shadow: var(--ee-shadow-lg) !important;
+  border-radius: 12px !important;
+}
+
+.acc-sidebar {
+  background: var(--ee-acc-sidebar-bg) !important;
+  border-right: 1px solid var(--ee-border) !important;
+}
+
+.acc-side-btn {
+  color: var(--ee-text-secondary) !important;
+}
+
+.acc-side-btn:hover {
+  background: var(--ee-surface-hover) !important;
+  color: var(--ee-text) !important;
+}
+
+.acc-side-btn.is-active {
+  background: var(--ee-surface-active) !important;
+  color: var(--ee-boston) !important;
+}
+
+.acc-side-btn.is-active .acc-side-icon {
+  color: var(--ee-boston) !important;
+}
+
+.acc-save-badge {
+  background: var(--ee-boston) !important;
+}
+
+.acc-main {
+  background: var(--ee-surface) !important;
+}
+
+.acc-page-head h1,
+.acc-row-label,
+.acc-box h4,
+.acc-usage-top {
+  color: var(--ee-text) !important;
+}
+
+.acc-page-head h1 .is-green {
+  color: var(--ee-boston) !important;
+}
+
+.acc-row-value,
+.acc-box p,
+.acc-page-head p {
+  color: var(--ee-text-secondary) !important;
+}
+
+.acc-type-bar {
+  background: var(--ee-bar-bg) !important;
+}
+
+.acc-type-bar .acc-green-btn {
+  background: #ffffff !important;
+  color: #1f5c71 !important;
+  box-shadow: 0 2px 6px rgba(10, 21, 30, 0.18);
+}
+
+.acc-type-bar .acc-green-btn:hover {
+  background: #e9f6fa !important;
+}
+
+.acc-row {
+  border-bottom-color: var(--ee-border) !important;
+}
+
+.acc-box,
+.acc-usage-card,
+.acc-avatar-square {
+  background: var(--ee-canvas) !important;
+  border-color: var(--ee-border) !important;
+}
+
+.acc-row-edit,
+.acc-link-blue {
+  color: var(--ee-boston) !important;
+}
+
+.acc-green-btn,
+.acc-save-mini {
+  background: linear-gradient(135deg, #0b2a6f 0%, #1d4ed8 100%) !important;
+  color: #fff !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 4px 14px rgba(15, 50, 120, 0.35);
+}
+
+.acc-green-btn:hover,
+.acc-save-mini:hover {
+  background: linear-gradient(135deg, #103582 0%, #2563eb 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36), 0 6px 18px rgba(37, 99, 235, 0.45);
+}
+
+.acc-cancel-mini {
+  background: var(--ee-surface) !important;
+  border: 1px solid var(--ee-border-strong) !important;
+  color: var(--ee-text) !important;
+}
+
+.acc-cancel-mini:hover {
+  background: var(--ee-surface-hover) !important;
+}
+
+.acc-green-btn.is-soft {
+  background: var(--ee-boston-tint) !important;
+  color: var(--ee-boston) !important;
+  border: 1px solid var(--ee-boston-border) !important;
+}
+
+.acc-history-row {
+  border-bottom-color: var(--ee-border) !important;
+}
+
+.acc-history-time {
+  color: var(--ee-text-secondary) !important;
+}
+
+.acc-bar-track {
+  background: var(--ee-border) !important;
+}
+
+.acc-bar-fill {
+  background: linear-gradient(90deg, #0b2a6f, #2563eb, #60a5fa) !important;
+}
+
+.acc-toggle.is-on {
+  background: var(--ee-boston) !important;
+}
+
+.acc-inline-input,
+.acc-inline-select {
+  background: var(--ee-surface) !important;
+  border-color: var(--ee-border-strong) !important;
+  color: var(--ee-text) !important;
+}
+
+/* Avatar Ring harmoniously matched to Boston Blue + Gray Chateau */
+.jf-header-avatar-btn,
+.fb-avatar-btn,
+.acc-avatar-circle,
+.acc-avatar-inner {
+  background: var(--ee-boston) !important;
+  border-color: #ffffff !important;
+  box-shadow: 0 0 0 2px var(--ee-boston) !important;
+}
+
+.toast {
+  background: #1a2430 !important;
+  border: 1px solid var(--ee-boston-border) !important;
+}
+
+/* ==========================================================================
+   CRISP TYPOGRAPHY & RENDERING CLARITY
+   ========================================================================== */
+html, body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ==========================================================================
+   COLORFUL VIBRANT SHINY ACCENT POLISH
+   (Electric Sapphire + Luminous Cyan + Violet + Emerald)
+   ========================================================================== */
+.createAssetButton,
+.btn-orange,
+.tsm-create-btn {
+  background: linear-gradient(125deg, #1d4ed8 0%, #4f46e5 48%, #06b6d4 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), 0 8px 22px rgba(79, 70, 229, 0.42) !important;
+}
+
+.createAssetButton:hover,
+.btn-orange:hover,
+.tsm-create-btn:hover {
+  background: linear-gradient(125deg, #2563eb 0%, #6366f1 48%, #22d3ee 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.46), 0 10px 28px rgba(6, 182, 212, 0.48) !important;
+}
+
+.acc-type-bar,
+.jf-banner-gradient {
+  background: linear-gradient(120deg, #0b2459 0%, #1d4ed8 42%, #7c3aed 78%, #06b6d4 100%) !important;
+}
+
+.acc-side-btn.is-active {
+  background: linear-gradient(100deg, rgba(37, 99, 235, 0.22), rgba(6, 182, 212, 0.16)) !important;
+  border-left: 3px solid #22d3ee;
+}
+
+.acc-bar-fill {
+  background: linear-gradient(90deg, #1d4ed8 0%, #7c3aed 52%, #06b6d4 100%) !important;
+}
+
+.acc-box {
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.acc-box:hover {
+  border-color: rgba(56, 189, 248, 0.45) !important;
+  box-shadow: 0 8px 24px rgba(37, 99, 235, 0.14);
+}
+
+.asset-row:hover,
+.asset-card:hover {
+  border-color: rgba(34, 211, 238, 0.55) !important;
+  box-shadow: 0 10px 26px rgba(79, 70, 229, 0.2) !important;
+}
+
+/* Compact toggle on narrow screens */
+@media (max-width: 600px) {
+  .theme-toggle-btn .tt-label {
+    display: none;
+  }
+  .theme-toggle-btn {
+    padding: 0 9px;
+  }
+}
+
+/* ==========================================================================
+   SHINY NAVY BLUE SPECULAR SHEEN ENHANCEMENTS
+   ========================================================================== */
+.createAssetButton,
+.btn-orange,
+.btn-navy,
+.tsm-create-btn,
+.fb-branding-cta {
+  background: linear-gradient(135deg, #092259 0%, #1644a8 52%, #2563eb 100%) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(147, 197, 253, 0.35) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 6px 18px rgba(15, 50, 120, 0.38) !important;
+}
+
+.createAssetButton:hover,
+.btn-orange:hover,
+.btn-navy:hover,
+.tsm-create-btn:hover,
+.fb-branding-cta:hover {
+  background: linear-gradient(135deg, #0f3278 0%, #1d56d1 52%, #3b82f6 100%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.44),
+    0 8px 24px rgba(37, 99, 235, 0.5) !important;
+}
+
+.acc-type-bar {
+  background: linear-gradient(135deg, #061538 0%, #0e307a 52%, #1d4ed8 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.podo-pill,
+.fb-copilot-pill {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 10px 30px rgba(6, 20, 56, 0.48) !important;
+  border: 1px solid rgba(96, 165, 250, 0.32) !important;
+}
+
+.acc-card {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 24px 64px rgba(3, 10, 30, 0.65) !important;
+}

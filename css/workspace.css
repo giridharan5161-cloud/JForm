@@ -1,0 +1,946 @@
+/* ==========================================================================
+   Main Workspace Area: Toolbar, Empty State (Podo + 6 Cards), Asset Views
+   ========================================================================== */
+
+.lsApp-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--jfv-white);
+  position: relative;
+}
+
+.lsApp-content-wrapper {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+}
+
+/* ==========================================================================
+   Toolbar (.lsApp-toolbar)
+   ========================================================================== */
+.lsApp-toolbar {
+  position: relative;
+  z-index: var(--z-toolbar);
+  flex: 0 0 var(--jf-toolbar-height);
+  min-height: var(--jf-toolbar-height);
+  background: #ffffff;
+  border-bottom: 1px solid var(--jfv-navy-200);
+  padding: 10px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sb-content {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+.sb-folderToggle {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid var(--jfv-navy-200);
+  background: #ffffff;
+  color: var(--jfv-navy-700);
+  font-size: 13.5px;
+  font-weight: 500;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease;
+}
+
+.sb-folderToggle:hover {
+  background: var(--jfv-navy-50);
+}
+
+.sb-folderToggle svg {
+  width: 18px;
+  height: 18px;
+}
+
+.sb-bulkActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bulk-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--jfv-navy-50);
+  border: 1px solid var(--jfv-navy-200);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.bulk-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--jfv-navy-700);
+  transition: background-color 0.15s ease;
+}
+
+.bulk-action-btn:hover {
+  background: var(--jfv-navy-200);
+}
+
+.bulk-action-btn.is-danger:hover {
+  background: var(--jfv-red-50);
+  color: var(--jfv-red-500);
+}
+
+/* Right side actions: Filter, Sort, Search, View toggle */
+.sb-listActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  min-width: 0;
+}
+
+/* Filter dropdown button */
+.multipleAssetFilter-wrapper,
+.sb-sortW {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.multipleAssetFilter-cta,
+.sort-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid var(--jfv-navy-200);
+  background: #ffffff;
+  color: var(--jfv-navy-700);
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.multipleAssetFilter-cta:hover,
+.sort-trigger-btn:hover {
+  background: var(--jfv-navy-25);
+  border-color: var(--jfv-navy-300);
+}
+
+.multipleAssetFilter-cta.has-active {
+  background: #eef4ff;
+  border-color: var(--jfv-blue-500);
+  color: var(--jfv-blue-600);
+}
+
+.multipleAssetFilter-cta svg,
+.sort-trigger-btn svg {
+  width: 17px;
+  height: 17px;
+  color: var(--jfv-navy-500);
+}
+
+.filter-badge-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--jfv-blue-500);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Toolbar popovers */
+.toolbar-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 228px;
+  background: #ffffff;
+  border: 1px solid var(--jfv-navy-100);
+  border-radius: 10px;
+  box-shadow: var(--shadow-md);
+  padding: 8px;
+  z-index: var(--z-dropdown);
+  display: none;
+}
+
+.toolbar-popover.is-open {
+  display: block;
+  animation: fade-drop 0.14s ease-out;
+}
+
+@keyframes fade-drop {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.popover-heading {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--jfv-navy-300);
+  padding: 6px 10px 4px;
+}
+
+.popover-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--jfv-navy-700);
+  text-align: left;
+  transition: background-color 0.12s ease;
+}
+
+.popover-option:hover {
+  background: var(--jfv-navy-50);
+}
+
+.popover-option.is-active {
+  background: #eef2ff;
+  color: var(--jfv-blue-600);
+  font-weight: 700;
+}
+
+.popover-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--jfv-navy-700);
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.popover-check:hover {
+  background: var(--jfv-navy-50);
+}
+
+.popover-check input[type="checkbox"] {
+  accent-color: var(--jfv-blue-500);
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+
+.popover-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.popover-footer {
+  border-top: 1px solid var(--jfv-navy-100);
+  margin-top: 6px;
+  padding-top: 6px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.popover-clear-btn {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--jfv-blue-500);
+  padding: 4px 10px;
+  border-radius: 6px;
+}
+
+.popover-clear-btn:hover {
+  background: var(--jfv-navy-50);
+}
+
+/* Search Input */
+.sb-inputW {
+  position: relative;
+  width: 240px;
+  min-width: 150px;
+}
+
+.sb-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 10px 0 12px;
+  border-radius: 6px;
+  border: 1px solid var(--jfv-navy-200);
+  background: #ffffff;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sb-input:focus-within {
+  border-color: var(--jfv-blue-500);
+  box-shadow: 0 0 0 3px rgba(0, 117, 227, 0.14);
+}
+
+.sb-input svg.search-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--jfv-navy-300);
+  flex-shrink: 0;
+}
+
+.sb-input input {
+  width: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 13.5px;
+  color: var(--jfv-navy-700);
+}
+
+.sb-input input::placeholder {
+  color: var(--jfv-navy-300);
+}
+
+.sb-search-clear {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: none;
+  place-items: center;
+  color: var(--jfv-navy-400);
+}
+
+.sb-search-clear.is-visible {
+  display: grid;
+}
+
+.sb-search-clear:hover {
+  background: var(--jfv-navy-100);
+  color: var(--jfv-navy-700);
+}
+
+/* View Switcher (List/Grid) */
+.view-toggle {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--jfv-navy-200);
+  border-radius: 6px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.view-toggle-btn {
+  width: 34px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  color: var(--jfv-navy-400);
+  background: #fff;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.view-toggle-btn + .view-toggle-btn {
+  border-left: 1px solid var(--jfv-navy-200);
+}
+
+.view-toggle-btn.is-active {
+  background: var(--jfv-navy-50);
+  color: var(--jfv-navy-700);
+}
+
+/* ==========================================================================
+   Workspace Scrollable Stage
+   ========================================================================== */
+.workspace-stage-scroll {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* ==========================================================================
+   Exact Empty State (.workspace-empty-state)
+   Derived directly from WorkspaceEmptyState.e2bbfbab.chunk.css
+   ========================================================================== */
+.workspace-empty-state {
+  box-sizing: border-box;
+  min-height: 100%;
+  color: var(--jfv-navy-700);
+  background: var(--jfv-white);
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 24px 84px;
+  position: relative;
+  overflow: hidden;
+}
+
+/* 3D Moving Silk Wave Background Canvas */
+.workspace-wave-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  display: block;
+  will-change: transform;
+  contain: strict;
+}
+
+.workspace-empty-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  width: 100%;
+  max-width: 680px;
+  position: relative;
+  z-index: 1;
+}
+
+/* Podo Stage with radial glow & floating product icons */
+.workspace-empty-stage {
+  position: relative;
+  width: 100%;
+  max-width: 493px;
+  height: 222px;
+  flex-shrink: 0;
+  margin-bottom: 4px;
+}
+
+.workspace-empty-glow {
+  position: absolute;
+  top: -92px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 620px;
+  height: 410px;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.92;
+}
+
+/* Podo Avatar Composition (base image + santa hat + subtle cursor tilt) */
+.workspace-podo-container {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: 215px;
+  height: 196px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.workspace-podo-rig {
+  position: relative;
+  width: 215px;
+  height: 186px;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  transform-style: preserve-3d;
+}
+
+.workspace-podo-base {
+  width: 215px;
+  height: 186px;
+  object-fit: contain;
+  object-position: center bottom;
+  user-select: none;
+  -webkit-user-drag: none;
+  filter: drop-shadow(0 8px 18px rgba(10, 21, 81, 0.08));
+}
+
+.workspace-podo-hat {
+  position: absolute;
+  top: -17px;
+  left: 50%;
+  transform: translateX(-48%) rotate(-2deg);
+  width: 128px;
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  filter: drop-shadow(0 4px 10px rgba(10, 21, 81, 0.1));
+}
+
+/* Bottom soft white fade under Podo torso so it merges cleanly into white canvas */
+.workspace-podo-fade {
+  position: absolute;
+  left: -10px;
+  right: -10px;
+  bottom: 0;
+  height: 36px;
+  background: linear-gradient(to top, #ffffff 18%, rgba(255, 255, 255, 0) 100%);
+  pointer-events: none;
+}
+
+/* Floating Product Icon Badges orbiting Podo */
+.workspace-float-icon {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border-radius: var(--icon-radius, 8px);
+  background: var(--product-color);
+  box-shadow: 0 8px 20px rgba(10, 21, 81, 0.12);
+  transition: transform 0.35s cubic-bezier(0.22, 0.8, 0.22, 1), box-shadow 0.25s ease;
+  animation: workspace-icon-float var(--float-duration, 14s) ease-in-out infinite;
+  animation-delay: var(--float-delay, 0s);
+}
+
+.workspace-float-icon:hover {
+  transform: scale(1.14) rotate(0deg) !important;
+  box-shadow: 0 12px 26px rgba(10, 21, 81, 0.18);
+  z-index: 4;
+}
+
+.workspace-float-icon svg {
+  width: 60%;
+  height: 60%;
+}
+
+.workspace-float-icon[data-product="form"] {
+  width: 46px; height: 46px; left: 56px; top: 56px;
+  --product-color: #ff6100; --icon-radius: 10px;
+  --float-duration: 13s; --float-delay: -0.7s; --base-rot: -7deg;
+}
+
+.workspace-float-icon[data-product="sign"] {
+  width: 40px; height: 40px; left: 104px; top: 132px;
+  --product-color: #7bb60f; --icon-radius: 9px;
+  --float-duration: 15s; --float-delay: -3.2s; --base-rot: 6deg;
+}
+
+.workspace-float-icon[data-product="app"] {
+  width: 44px; height: 44px; right: 62px; top: 50px;
+  --product-color: #9c4dd3; --icon-radius: 10px;
+  --float-duration: 16s; --float-delay: -6.5s; --base-rot: 5deg;
+}
+
+.workspace-float-icon[data-product="workflow"] {
+  width: 38px; height: 38px; right: 106px; top: 134px;
+  --product-color: #007862; --icon-radius: 8px;
+  --float-duration: 14.5s; --float-delay: -2.1s; --base-rot: -6deg;
+}
+
+.workspace-float-icon[data-product="agent"] {
+  width: 36px; height: 36px; left: 18px; top: 112px;
+  --product-color: #7923dd; --icon-radius: 8px;
+  --float-duration: 12.8s; --float-delay: -4.8s; --base-rot: -9deg;
+}
+
+.workspace-float-icon[data-product="websiteWidget"] {
+  width: 34px; height: 34px; right: 20px; top: 114px;
+  --product-color: #ff2977; --icon-radius: 8px;
+  --float-duration: 13.5s; --float-delay: -8.2s; --base-rot: 8deg;
+}
+
+@keyframes workspace-icon-float {
+  0%, 100% { transform: translate(0, 0) rotate(var(--base-rot, 0deg)); }
+  33%      { transform: translate(4px, -7px) rotate(calc(var(--base-rot, 0deg) + 2deg)); }
+  66%      { transform: translate(-4px, 5px) rotate(calc(var(--base-rot, 0deg) - 2deg)); }
+}
+
+.workspace-empty-state h2 {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 32px;
+  letter-spacing: -0.5px;
+  margin: 4px 0 0;
+  color: var(--jfv-navy-700);
+}
+
+.workspace-empty-description {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--jfv-navy-400);
+  margin: 8px 0 22px;
+}
+
+/* 6 Starting-Point Cards Grid (exact 3x2 grid, max-width 644px) */
+.workspace-empty-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  max-width: 644px;
+  margin-top: 6px;
+}
+
+.workspace-empty-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  background: #ffffff;
+  border: 1px solid var(--jfv-navy-100);
+  border-radius: 10px;
+  padding: 16px;
+  min-width: 0;
+  width: 100%;
+  transition: transform 0.28s cubic-bezier(0.22, 0.8, 0.22, 1),
+              border-color 0.22s ease,
+              box-shadow 0.25s ease;
+}
+
+.workspace-empty-card:hover {
+  border-color: var(--jfv-navy-200);
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.workspace-empty-card-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--product-color);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.workspace-empty-card-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.workspace-empty-card-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  min-width: 0;
+}
+
+.workspace-empty-card-name {
+  margin-top: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 20px;
+  color: var(--jfv-navy-700);
+}
+
+.workspace-empty-card-description {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--jfv-navy-400);
+}
+
+.workspace-empty-card-chevron {
+  display: none;
+  width: 18px;
+  height: 18px;
+  color: var(--jfv-navy-300);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+/* No-results state inside populated view */
+.workspace-no-results {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 72px 24px;
+  color: var(--jfv-navy-400);
+}
+
+.workspace-no-results h3 {
+  margin: 12px 0 6px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--jfv-navy-700);
+}
+
+/* ==========================================================================
+   Populated Workspace Asset List & Grid Views
+   ========================================================================== */
+.workspace-assets-wrap {
+  padding: 20px 24px 96px;
+  max-width: 1320px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.workspace-view-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.workspace-view-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.workspace-view-title h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--jfv-navy-700);
+  letter-spacing: -0.3px;
+}
+
+.workspace-view-count {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--jfv-navy-300);
+  background: var(--jfv-navy-50);
+  border: 1px solid var(--jfv-navy-100);
+  border-radius: 999px;
+  padding: 2px 9px;
+}
+
+/* List View */
+.asset-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.asset-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--jfv-navy-100);
+  background: #ffffff;
+  transition: border-color 0.15s ease, box-shadow 0.18s ease, background-color 0.15s ease;
+}
+
+.asset-row:hover {
+  border-color: var(--jfv-navy-200);
+  box-shadow: 0 4px 12px rgba(10, 21, 81, 0.06);
+}
+
+.asset-row.is-selected {
+  background: #f5f7ff;
+  border-color: var(--jfv-blue-500);
+}
+
+.asset-checkbox {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--jfv-blue-500);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.asset-star-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  color: var(--jfv-navy-200);
+  flex-shrink: 0;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.asset-star-btn:hover {
+  background: var(--jfv-navy-50);
+  color: #f5a623;
+}
+
+.asset-star-btn.is-starred {
+  color: #f5a623;
+}
+
+.asset-type-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.asset-type-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.asset-info {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.asset-title-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.asset-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--jfv-navy-700);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.asset-title:hover {
+  color: var(--jfv-blue-600);
+}
+
+.asset-type-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--jfv-navy-50);
+  color: var(--jfv-navy-400);
+}
+
+.asset-label-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--jfv-navy-100);
+  color: var(--jfv-navy-500);
+  background: #fff;
+}
+
+.asset-meta {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--jfv-navy-300);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.asset-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.asset-btn-open {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid var(--jfv-navy-200);
+  background: #fff;
+  color: var(--jfv-navy-700);
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.asset-btn-open:hover {
+  background: var(--jfv-navy-50);
+  border-color: var(--jfv-navy-300);
+}
+
+.asset-icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  color: var(--jfv-navy-400);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.asset-icon-btn:hover {
+  background: var(--jfv-navy-50);
+  color: var(--jfv-navy-700);
+}
+
+.asset-icon-btn.is-danger:hover {
+  background: var(--jfv-red-50);
+  color: var(--jfv-red-500);
+}
+
+/* Grid View */
+.asset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 14px;
+}
+
+.asset-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--jfv-navy-100);
+  background: #ffffff;
+  transition: transform 0.2s ease, border-color 0.15s ease, box-shadow 0.2s ease;
+}
+
+.asset-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--jfv-navy-200);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.asset-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.asset-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 10px;
+  border-top: 1px solid var(--jfv-navy-100);
+}
+
+/* Quick Create floating strip when viewing empty non-All folders */
+.folder-empty-cta {
+  margin-top: 14px;
+}

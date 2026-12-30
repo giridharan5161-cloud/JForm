@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Published Form | Chennai Techs Form</title>
+  <link rel="preload" href="assets/fonts/Circular-Book.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/Circular-Medium.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/Circular-Bold.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/theme-electric.css">
+  <script src="js/theme.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font-circular), system-ui, -apple-system, sans-serif;
+      background: var(--ee-acc-outer-bg);
+      color: var(--ee-text);
+      padding: 36px 16px 64px;
+    }
+    .vf-wrap {
+      max-width: 740px;
+      margin: 0 auto;
+    }
+    .vf-card {
+      background: var(--ee-surface);
+      border: 1px solid var(--ee-border);
+      border-radius: 14px;
+      box-shadow: 0 24px 64px rgba(3, 10, 30, 0.55);
+      overflow: hidden;
+    }
+    .vf-banner {
+      background: linear-gradient(135deg, #061538 0%, #0e307a 52%, #1d4ed8 100%);
+      color: #fff;
+      padding: 26px 32px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.22);
+    }
+    .vf-banner h1 {
+      margin: 0;
+      font-size: 24px;
+      letter-spacing: -0.3px;
+    }
+    .vf-banner p {
+      margin: 6px 0 0;
+      font-size: 13.5px;
+      opacity: 0.86;
+    }
+    .vf-body {
+      padding: 28px 32px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .vf-field {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .vf-label {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ee-text);
+    }
+    .vf-req { color: #ef4444; margin-left: 3px; }
+    .vf-sub { font-size: 12px; color: var(--ee-text-muted); }
+    .vf-input, .vf-select, .vf-textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--ee-border-strong);
+      background: var(--ee-canvas);
+      color: var(--ee-text);
+      font-family: inherit;
+      font-size: 14px;
+      outline: none;
+    }
+    .vf-input:focus, .vf-select:focus, .vf-textarea:focus {
+      border-color: #3b82f6;
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22);
+    }
+    .vf-textarea { min-height: 92px; resize: vertical; }
+    .vf-options {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 4px 0;
+    }
+    .vf-opt-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13.5px;
+      color: var(--ee-text);
+      cursor: pointer;
+    }
+    .vf-opt-row input { width: 16px; height: 16px; accent-color: #1d4ed8; cursor: pointer; }
+    .vf-submit {
+      height: 44px;
+      padding: 0 28px;
+      border-radius: 9px;
+      border: 1px solid rgba(147,197,253,0.35);
+      background: linear-gradient(135deg, #092259 0%, #1644a8 52%, #2563eb 100%);
+      color: #fff;
+      font-size: 14.5px;
+      font-weight: 700;
+      cursor: pointer;
+      align-self: flex-start;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.3), 0 8px 20px rgba(29,78,216,0.35);
+    }
+    .vf-submit:hover {
+      background: linear-gradient(135deg, #0f3278 0%, #1d56d1 52%, #3b82f6 100%);
+    }
+    .vf-footer {
+      margin-top: 16px;
+      text-align: center;
+      font-size: 12px;
+      color: rgba(255,255,255,0.72);
+    }
+    .vf-footer a { color: #93c5fd; text-decoration: none; font-weight: 600; }
+    .vf-divider { border: 0; border-top: 1px solid var(--ee-border); margin: 4px 0; }
+    .vf-heading-block h2 { margin: 0; font-size: 19px; color: var(--ee-text); }
+    .vf-heading-block p { margin: 4px 0 0; font-size: 13px; color: var(--ee-text-secondary); }
+    .vf-stars { display: flex; gap: 6px; font-size: 24px; cursor: pointer; }
+    .vf-stars span { color: var(--ee-border-strong); transition: color 0.12s; }
+    .vf-stars span.is-on { color: #f59e0b; }
+    .vf-done { text-align: center; padding: 48px 28px; }
+    .vf-done-icon { font-size: 46px; margin-bottom: 12px; }
+    .vf-status-pill {
+      display: inline-block;
+      margin-top: 14px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      background: rgba(59,130,246,0.14);
+      border: 1px solid rgba(96,165,250,0.35);
+      color: var(--ee-text-secondary);
+    }
+  </style>
+  <style id="vf-custom-css"></style>
+</head>
+<body>
+  <div class="vf-wrap">
+    <div class="vf-card" id="vf-card"></div>
+    <div class="vf-footer">
+      Powered by <a href="index.html#/workspace">Chennai Techs Form</a>
+    </div>
+  </div>
+
+  <script src="js/store.js"></script>
+  <script>
+    (function () {
+      const FORMS_KEY = "jf_builder_forms_v1";
+      const SUBS_KEY = "jf_submissions_v1";
+      const GREEN_KEY = "jf_green_api_v1";
+
+      const params = new URLSearchParams(window.location.search);
+      const formId = params.get("id") || "";
+
+      const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (m) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+
+      let allForms = {};
+      try { allForms = JSON.parse(localStorage.getItem(FORMS_KEY) || "{}"); } catch {}
+      const storeAsset = (window.JFStore && window.JFStore.get().assets.find((a) => a.id === formId)) || null;
+      const form = allForms[formId];
+      const card = document.getElementById("vf-card");
+
+      if (!form && !storeAsset) {
+        card.innerHTML = `
+          <div class="vf-done">
+            <div class="vf-done-icon">📄</div>
+            <h2>Form not found</h2>
+            <p style="color:var(--ee-text-secondary);font-size:14px">This published form link does not match a saved form in this browser.</p>
+            <a href="index.html#/workspace" class="vf-submit" style="display:inline-flex;align-items:center;text-decoration:none;margin-top:12px">Back to Workspace</a>
+          </div>
+        `;
+        return;
+      }
+
+      const title = (form && form.title) || (storeAsset && storeAsset.title) || "Published Form";
+      document.title = `${title} | Chennai Techs Form`;
+      if (form && form.customCss) {
+        document.getElementById("vf-custom-css").textContent = form.customCss;
+      }
+
+      const fields = (form && Array.isArray(form.fields) && form.fields.length)
+        ? form.fields
+        : ((storeAsset && storeAsset.fields) || ["Full Name", "Email", "Notes"]).map((lbl, i) => ({
+            id: `fb_${i}`, type: /email/i.test(lbl) ? "email" : /note|detail|message/i.test(lbl) ? "longtext" : "shorttext", label: lbl, required: i === 0
+          })).concat([{ id: "fb_sub", type: "submit", label: "Submit" }]);
+
+      function renderForm() {
+        const submitField = fields.find((f) => f.type === "submit");
+        const submitLabel = (submitField && submitField.label) || (form && form.settings && form.settings.submitText) || "Submit";
+        const bodyHtml = fields
+          .filter((f) => f.type !== "submit")
+          .map((f, idx) => {
+            const name = `f_${idx}`;
+            const req = f.required ? `<span class="vf-req">*</span>` : "";
+            const reqAttr = f.required ? "required" : "";
+            const sub = f.sublabel ? `<div class="vf-sub">${esc(f.sublabel)}</div>` : "";
+
+            if (f.type === "heading") {
+              return `<div class="vf-heading-block"><h2>${esc(f.label)}</h2>${f.sublabel ? `<p>${esc(f.sublabel)}</p>` : ""}</div>`;
+            }
+            if (f.type === "divider") return `<hr class="vf-divider">`;
+            if (f.type === "pagebreak") return `<hr class="vf-divider">`;
+            if (f.type === "paragraph") return `<p style="margin:0;color:var(--ee-text-secondary);font-size:13.5px">${esc(f.label)}</p>`;
+
+            if (f.type === "checklist" || f.type === "multiplechoice") {
+              const opts = f.options && f.options.length ? f.options : ["Option 1", "Option 2", "Option 3"];
+              return `
+                <div class="vf-field">
+                  <div class="vf-label">${esc(f.label)}${req}</div>
+                  ${sub}
+                  <div class="vf-options">
+                    ${opts.map((o) => `<label class="vf-opt-row"><input type="checkbox" name="${name}" value="${esc(o)}"><span>${esc(o)}</span></label>`).join("")}
+                  </div>
+                </div>
+              `;
+            }
+            if (f.type === "singlechoice") {
+              const opts = f.options && f.options.length ? f.options : ["Yes", "No", "N/A"];
+              return `
+                <div class="vf-field">
+                  <div class="vf-label">${esc(f.label)}${req}</div>
+                  ${sub}
+                  <div class="vf-options">
+                    ${opts.map((o) => `<label class="vf-opt-row"><input type="radio" name="${name}" value="${esc(o)}" ${reqAttr}><span>${esc(o)}</span></label>`).join("")}
+                  </div>
+                </div>
+              `;
+            }
+            if (f.type === "dropdown") {
+              const opts = f.options && f.options.length ? f.options : ["Option 1", "Option 2", "Option 3"];
+              return `
+                <div class="vf-field">
+                  <label class="vf-label" for="${name}">${esc(f.label)}${req}</label>
+                  <select class="vf-select" id="${name}" name="${name}" ${reqAttr}>
+                    <option value="">Select…</option>
+                    ${opts.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("")}
+                  </select>
+                  ${sub}
+                </div>
+              `;
+            }
+            if (f.type === "longtext") {
+              return `
+                <div class="vf-field">
+                  <label class="vf-label" for="${name}">${esc(f.label)}${req}</label>
+                  <textarea class="vf-textarea" id="${name}" name="${name}" ${reqAttr}></textarea>
+                  ${sub}
+                </div>
+              `;
+            }
+            if (f.type === "starrating") {
+              return `
+                <div class="vf-field">
+                  <div class="vf-label">${esc(f.label)}${req}</div>
+                  <div class="vf-stars" data-star-for="${name}">${[1,2,3,4,5].map((n) => `<span data-val="${n}">★</span>`).join("")}</div>
+                  <input type="hidden" name="${name}" id="${name}" value="">
+                </div>
+              `;
+            }
+            const inputType = f.type === "email" ? "email"
+              : f.type === "phone" ? "tel"
+              : f.type === "datepicker" ? "date"
+              : f.type === "time" ? "time"
+              : f.type === "number" ? "number"
+              : f.type === "fileupload" ? "file"
+              : "text";
+            return `
+              <div class="vf-field">
+                <label class="vf-label" for="${name}">${esc(f.label)}${req}</label>
+                <input class="vf-input" id="${name}" name="${name}" type="${inputType}" placeholder="${f.type === "signature" ? "Type full name as signature" : ""}" ${reqAttr}>
+                ${sub}
+              </div>
+            `;
+          }).join("");
+
+        card.innerHTML = `
+          <div class="vf-banner">
+            <h1>${esc(title)}</h1>
+            <p>${esc((storeAsset && storeAsset.description) || "Please complete the form below and submit.")}</p>
+          </div>
+          <form class="vf-body" id="vf-form">
+            ${bodyHtml}
+            <button type="submit" class="vf-submit">${esc(submitLabel)}</button>
+          </form>
+        `;
+
+        card.querySelectorAll("[data-star-for]").forEach((grp) => {
+          const hid = document.getElementById(grp.dataset.starFor);
+          grp.querySelectorAll("span").forEach((st) => {
+            st.onclick = () => {
+              const v = Number(st.dataset.val);
+              hid.value = String(v);
+              grp.querySelectorAll("span").forEach((s) => s.classList.toggle("is-on", Number(s.dataset.val) <= v));
+            };
+          });
+        });
+
+        card.querySelector("#vf-form").onsubmit = async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.currentTarget);
+          const summary = [];
+          fields.filter((f) => !["heading","divider","pagebreak","paragraph","submit"].includes(f.type)).forEach((f, idx) => {
+            const key = `f_${idx}`;
+            const vals = fd.getAll(key).map((v) => (v instanceof File ? v.name : String(v))).filter(Boolean);
+            if (vals.length) summary.push({ label: f.label, value: vals.join(", ") });
+          });
+
+          // Persist submission locally & increment counter
+          let allSubs = {};
+          try { allSubs = JSON.parse(localStorage.getItem(SUBS_KEY) || "{}"); } catch {}
+          if (!allSubs[formId]) allSubs[formId] = [];
+          allSubs[formId].unshift({ submittedAt: new Date().toISOString(), entries: summary });
+          try { localStorage.setItem(SUBS_KEY, JSON.stringify(allSubs)); } catch {}
+          if (storeAsset && window.JFStore) {
+            window.JFStore.updateAsset(formId, { submissions: (storeAsset.submissions || 0) + 1 });
+          }
+
+          // Optional Green API WhatsApp Group notification
+          let waStatus = "";
+          try {
+            const green = JSON.parse(localStorage.getItem(GREEN_KEY) || "{}");
+            const token = sessionStorage.getItem("jf_green_token") || "";
+            if (green.autoSend && green.instanceId && green.groupId) {
+              const lines = summary.map((s) => `• ${s.label}: ${s.value}`).join("\n");
+              const msg = `✅ New Submission: ${title}\n${lines}`;
+              if (token) {
+                const res = await fetch(
+                  `https://api.green-api.com/waInstance${encodeURIComponent(green.instanceId)}/sendMessage/${encodeURIComponent(token)}`,
+                  {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ chatId: green.groupId, message: msg })
+                  }
+                );
+                waStatus = res.ok
+                  ? `WhatsApp group notified via Green API (${green.groupName || green.groupId})`
+                  : "Green API request queued (check token/CORS in backend proxy)";
+              } else {
+                waStatus = `WhatsApp group alert prepared for ${green.groupName || green.groupId} (enter Green API token in Account → Security)`;
+              }
+            }
+          } catch {
+            waStatus = "Submission saved locally (Green API requires active token / backend proxy).";
+          }
+
+          const ty = (form && form.settings && form.settings.thankYou) || "Thank you! Your submission has been received.";
+          card.innerHTML = `
+            <div class="vf-done">
+              <div class="vf-done-icon">✅</div>
+              <h2>${esc(ty)}</h2>
+              <p style="color:var(--ee-text-secondary);font-size:13.5px;margin-top:8px">Form: <strong>${esc(title)}</strong></p>
+              ${waStatus ? `<div class="vf-status-pill">${esc(waStatus)}</div>` : ""}
+              <div style="margin-top:22px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+                <button type="button" class="vf-submit" id="vf-again" style="align-self:auto">Submit Another Response</button>
+              </div>
+            </div>
+          `;
+          card.querySelector("#vf-again").onclick = renderForm;
+        };
+      }
+
+      renderForm();
+    })();
+  </script>
+</body>
+</html>

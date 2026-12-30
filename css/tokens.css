@@ -1,0 +1,302 @@
+/* ==========================================================================
+   Chennai Techs Form Workspace Design System Tokens & Base Reset
+   ========================================================================== */
+
+@font-face {
+  font-family: "Circular";
+  src: url("../assets/fonts/Circular-Book.woff2") format("woff2");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 400;
+}
+
+@font-face {
+  font-family: "Circular";
+  src: url("../assets/fonts/Circular-Italic.woff2") format("woff2");
+  font-display: swap;
+  font-style: italic;
+  font-weight: 400;
+}
+
+@font-face {
+  font-family: "Circular";
+  src: url("../assets/fonts/Circular-Medium.woff2") format("woff2");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 500;
+}
+
+@font-face {
+  font-family: "Circular";
+  src: url("../assets/fonts/Circular-Bold.woff2") format("woff2");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 700;
+}
+
+:root {
+  /* Brand & Neutrals */
+  --jfv-white: #ffffff;
+  --jfv-navy-25: #f8f9fe;
+  --jfv-navy-50: #f3f3fe;
+  --jfv-navy-75: #ebedfa;
+  --jfv-navy-100: #e3e5f5;
+  --jfv-navy-200: #c8ceed;
+  --jfv-navy-300: #6c73a8;
+  --jfv-navy-400: #454e80;
+  --jfv-navy-500: #343c6a;
+  --jfv-navy-600: #1b2666;
+  --jfv-navy-700: #0a1551;
+  --jfv-navy-800: #081140;
+  --jfv-navy-900: #050b2c;
+
+  /* Accents & Products */
+  --jfv-orange-500: #ff6100;
+  --jfv-orange-600: #e55700;
+  --jfv-orange-700: #bd4800;
+  --jfv-orange-tint: rgba(255, 97, 0, 0.1);
+  --jfv-orange-border: rgba(255, 97, 0, 0.3);
+
+  --jfv-blue-500: #0075e3;
+  --jfv-blue-600: #005eb8;
+  --jfv-blue-light: #0099ff;
+
+  --jfv-green-500: #7bb60f;
+  --jfv-green-600: #689b0b;
+  --jfv-green-700: #4b7009;
+  --jfv-green-btn: #6ca106;
+  --jfv-green-btn-hover: #5c8a05;
+
+  --jfv-purple-500: #7923dd;
+  --jfv-purple-600: #621cb1;
+  --jfv-app-purple: #9c4dd3;
+  --jfv-app-purple-dark: #892dca;
+
+  --jfv-teal-500: #007862;
+  --jfv-pink-500: #ff2977;
+  --jfv-pink-700: #c61555;
+  --jfv-yellow-500: #ffb629;
+  --jfv-red-500: #d92d20;
+  --jfv-red-50: #fef3f2;
+
+  /* Header & Shell Dimensions */
+  --jf-banner-height: 0px;
+  --jf-header-size: 64px;
+  --jf-sidebar-width: 288px;
+  --jf-sidebar-min: 220px;
+  --jf-sidebar-max: 380px;
+  --jf-toolbar-height: 62px;
+
+  /* Header Semantics */
+  --jf-header-bg-sticky: #ffffff;
+  --jf-header-logo-text: #0a224c;
+  --jf-header-nav-menu: #0a1551;
+  --jf-header-nav-menu-active: #ff6100;
+  --jf-header-nav-menu-hover: #0075e3;
+  --jf-hamburger-menu: #343c6a;
+  --jf-app-picker-border: #e3e5f5;
+
+  /* Radii */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
+  --radius-full: 9999px;
+
+  /* Shadows */
+  --shadow-xs: 0 1px 2px rgba(10, 21, 81, 0.05);
+  --shadow-sm: 0 2px 6px rgba(10, 21, 81, 0.08);
+  --shadow-md: 0 8px 24px rgba(10, 21, 81, 0.12);
+  --shadow-lg: 0 16px 40px rgba(10, 21, 81, 0.18);
+  --shadow-card-hover: 0 8px 18px rgba(10, 21, 81, 0.08);
+  --shadow-ai-glow: -8px 0 24px rgba(121, 35, 221, 0.2), 8px 0 24px rgba(255, 157, 92, 0.24);
+
+  /* Typography */
+  --font-circular: "Circular", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+
+  /* Z-index layers */
+  --z-toolbar: 20;
+  --z-sidebar: 40;
+  --z-header: 100;
+  --z-banner: 110;
+  --z-dropdown: 200;
+  --z-podo-widget: 300;
+  --z-podo-drawer: 400;
+  --z-backdrop: 500;
+  --z-modal: 600;
+  --z-toast: 900;
+}
+
+/* Reset */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+  font-family: var(--font-circular);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--jfv-navy-700);
+  background-color: var(--jfv-white);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-variant-numeric: lining-nums;
+  font-feature-settings: "lnum";
+  overflow: hidden;
+}
+
+button, input, textarea, select {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+ul, ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+img, svg {
+  display: block;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Scrollbar refinement */
+.thin-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.thin-scroll::-webkit-scrollbar-thumb {
+  background: rgba(10, 21, 81, 0.16);
+  border-radius: 999px;
+}
+
+.thin-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(10, 21, 81, 0.28);
+}
+
+/* Focus Ring */
+:focus-visible {
+  outline: 2px solid var(--jfv-blue-500);
+  outline-offset: 2px;
+}
+
+/* App Shell */
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  width: 100%;
+  overflow: hidden;
+}
+
+.app-shell.banner-dismissed {
+  --jf-banner-height: 0px;
+}
+
+.lsApp-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  position: relative;
+  overflow: hidden;
+  background: var(--jfv-white);
+}
+
+/* Shared button utilities */
+.btn-orange {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--jfv-orange-500);
+  color: #fff;
+  font-weight: 500;
+  border-radius: var(--radius-sm);
+  height: 40px;
+  padding: 0 18px;
+  transition: background-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
+}
+
+.btn-orange:hover {
+  background: var(--jfv-orange-600);
+}
+
+.btn-orange:active {
+  transform: translateY(1px);
+}
+
+.btn-navy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--jfv-navy-700);
+  color: #fff;
+  font-weight: 500;
+  border-radius: var(--radius-sm);
+  height: 40px;
+  padding: 0 18px;
+  transition: background-color 0.2s ease;
+}
+
+.btn-navy:hover {
+  background: var(--jfv-navy-600);
+}
+
+.btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: #fff;
+  border: 1px solid var(--jfv-navy-200);
+  color: var(--jfv-navy-700);
+  font-weight: 500;
+  border-radius: var(--radius-sm);
+  height: 36px;
+  padding: 0 14px;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-outline:hover {
+  background: var(--jfv-navy-25);
+  border-color: var(--jfv-navy-300);
+}

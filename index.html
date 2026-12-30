@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Workspace | Chennai Techs Form</title>
+  <meta name="description" content="Access, organize, and manage all your Chennai Techs Form forms, tables, sign documents, and workflows in one centralized workspace.">
+  <link rel="preload" href="assets/fonts/Circular-Book.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/Circular-Medium.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/Circular-Bold.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/header.css">
+  <link rel="stylesheet" href="css/sidebar.css">
+  <link rel="stylesheet" href="css/workspace.css">
+  <link rel="stylesheet" href="css/modals.css">
+  <link rel="stylesheet" href="css/podo-widget.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <link rel="stylesheet" href="css/theme-electric.css">
+  <script src="js/theme.js"></script>
+  <script>
+    try {
+      var s = JSON.parse(localStorage.getItem("jf_workspace_replica_v1") || "{}");
+      if (!s.user) document.documentElement.classList.add("auth-locked");
+    } catch (e) {
+      document.documentElement.classList.add("auth-locked");
+    }
+  </script>
+  <style>
+    html.auth-locked #app-shell,
+    html.auth-locked .podo-float-anchor {
+      display: none !important;
+      visibility: hidden !important;
+    }
+    html.auth-locked body {
+      background: var(--ee-acc-outer-bg) !important;
+    }
+  </style>
+</head>
+<body class="jfListing">
+  <div class="app-shell" id="app-shell">
+
+    <!-- ==================== TOP NAVIGATION HEADER ==================== -->
+    <header class="jfRHeader" id="jfHeader">
+      <div class="jfRHeader-left">
+        <a href="#/workspace" class="jfRHeader-logo" id="header-logo" aria-label="Chennai Techs Form Home"></a>
+
+        <div class="jfHeader-appPicker">
+          <button type="button" class="app-picker-trigger" id="app-picker-trigger" aria-expanded="false" aria-haspopup="menu" data-testid="appSelectorTrigger-button">
+            <span class="app-icon-dot" id="current-app-icon"></span>
+            <span id="current-app-label" data-testid="current-app">My Workspace</span>
+            <span class="caret nav-caret"></span>
+          </button>
+          <div class="jf-dropdown jf-dropdown--appPicker thin-scroll" id="dropdown-appPicker" role="menu"></div>
+        </div>
+      </div>
+
+      <nav class="jfRHeader-nav" aria-label="Primary Navigation">
+        <div class="jfRHeader-navItem">
+          <button type="button" class="jfRHeader-navLink" data-mega-target="dropdown-templates" aria-expanded="false">
+            <span>Templates</span><span class="nav-caret"></span>
+          </button>
+        </div>
+        <div class="jfRHeader-navItem">
+          <button type="button" class="jfRHeader-navLink" data-mega-target="dropdown-products" aria-expanded="false">
+            <span>Products</span><span class="nav-caret"></span>
+          </button>
+        </div>
+      </nav>
+
+      <div class="jfRHeader-right">
+        <button type="button" class="btn-outline" id="btn-header-excel" style="height:34px;padding:0 12px;font-size:12.5px;font-weight:600;white-space:nowrap">Excel Checklist</button>
+        <button type="button" class="theme-toggle-btn" data-theme-toggle aria-label="Toggle Light/Dark theme"></button>
+        <div id="header-auth-slot" style="display:flex;align-items:center;gap:8px"></div>
+        <button type="button" class="jfRHeader-hamburger" id="btn-hamburger" aria-label="Open menu"></button>
+      </div>
+    </header>
+
+    <!-- Mega-Menu Portals -->
+    <div class="jf-dropdown jf-dropdown--mega thin-scroll" id="dropdown-templates" role="menu"></div>
+    <div class="jf-dropdown jf-dropdown--mega thin-scroll" id="dropdown-products" role="menu"></div>
+
+    <!-- Mobile Nav Drawer -->
+    <aside class="mobile-nav-drawer" id="mobile-nav-drawer" aria-label="Mobile navigation">
+      <button type="button" class="btn-orange" style="width:100%;margin-bottom:14px" data-mob-action="create">+ CREATE</button>
+      <button type="button" class="mobile-nav-item" data-mob-action="templates">Templates <span>›</span></button>
+      <div style="margin-top:auto;padding-top:20px;display:flex;flex-direction:column;gap:8px">
+        <button type="button" class="btn-outline" style="width:100%" data-mob-action="login">Login</button>
+        <button type="button" class="btn-orange" style="width:100%" data-mob-action="signup">Sign Up for Free</button>
+      </div>
+    </aside>
+
+    <!-- ==================== WORKSPACE BODY SHELL ==================== -->
+    <div class="lsApp-body" role="main">
+      <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+
+      <!-- LEFT SIDEBAR -->
+      <aside class="lsApp-sidebar" id="lsApp-sidebar" aria-label="Workspace Sidebar">
+        <div class="lsApp-sidebar-content">
+          <div class="lsApp-sidebar-button" data-testid="lsApp-sidebarButton">
+            <button type="button" class="createAssetButton" id="btn-sidebar-create" aria-haspopup="dialog">
+              <span>+ CREATE</span>
+            </button>
+          </div>
+          <nav class="lsApp-sidebar-folders thin-scroll" id="sidebar-nav-content" aria-label="Sidebar Folders"></nav>
+        </div>
+        <div class="lsApp-sidebar-resize" id="sidebar-resize" aria-hidden="true"></div>
+      </aside>
+
+      <!-- MAIN CONTENT AREA -->
+      <section class="lsApp-content">
+        <div class="lsApp-content-wrapper">
+
+          <!-- STICKY TOOLBAR -->
+          <div class="lsApp-toolbar" data-sc="searchBar">
+            <div class="sb-content">
+              <button type="button" class="sb-folderToggle" id="btn-menu-toggle" aria-label="Toggle sidebar menu"></button>
+              <div class="sb-bulkActions" id="bulk-actions-slot"></div>
+
+              <div class="sb-listActions">
+                <!-- Filter -->
+                <div class="multipleAssetFilter-wrapper" data-testid="multipleAssetFilterWrapper">
+                  <button type="button" class="multipleAssetFilter-cta" id="btn-filter" aria-expanded="false" data-testid="multipleAssetFilter-button"></button>
+                  <div class="toolbar-popover" id="filter-popover"></div>
+                </div>
+
+                <!-- Sort -->
+                <div class="sb-sortW">
+                  <button type="button" class="sort-trigger-btn" id="btn-sort" aria-expanded="false" data-testid="dropdown-button"></button>
+                  <div class="toolbar-popover" id="sort-popover">
+                    <div class="popover-heading">Sort By</div>
+                    <button type="button" class="popover-option" data-sort="last_activity">Last Activity</button>
+                    <button type="button" class="popover-option" data-sort="title_asc">Title (A–Z)</button>
+                    <button type="button" class="popover-option" data-sort="title_desc">Title (Z–A)</button>
+                    <button type="button" class="popover-option" data-sort="created_desc">Creation Date</button>
+                    <button type="button" class="popover-option" data-sort="submissions_desc">Submissions</button>
+                  </div>
+                </div>
+
+                <!-- Search -->
+                <div class="sb-inputW">
+                  <div class="sb-input">
+                    <span id="search-icon-slot"></span>
+                    <input type="text" id="workspace-search-input" placeholder="Search my workspace..." aria-label="Search my workspace">
+                    <button type="button" class="sb-search-clear" id="search-clear-btn" aria-label="Clear search"></button>
+                  </div>
+                </div>
+
+                <!-- View toggle -->
+                <div class="view-toggle" role="group" aria-label="View mode">
+                  <button type="button" class="view-toggle-btn is-active" id="view-list-btn" title="List view"></button>
+                  <button type="button" class="view-toggle-btn" id="view-grid-btn" title="Grid view"></button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- SCROLLABLE STAGE -->
+          <div class="workspace-stage-scroll thin-scroll">
+
+            <!-- CLEAN EMPTY STATE (3D Moving Wave + Geometric Brand Emblem + 6 Starting-Point Cards) -->
+            <div class="workspace-empty-state" id="workspace-empty-view">
+              <canvas id="dashboard-wave-canvas" class="workspace-wave-canvas" aria-hidden="true"></canvas>
+              <div class="workspace-empty-main">
+                <div class="workspace-empty-stage">
+                  <div id="empty-orbit-icons"></div>
+                  <div class="workspace-podo-container" id="workspace-podo-hit" title="Open AI Assistant" style="align-items:center;justify-content:center">
+                    <div class="workspace-podo-rig" id="workspace-podo-rig" style="width:116px;height:116px;display:grid;place-items:center">
+                      <span id="empty-brand-emblem" style="width:96px;height:96px;display:block"></span>
+                    </div>
+                  </div>
+                </div>
+
+                <h2 id="workspace-empty-heading">What would you like to create first?</h2>
+                <p class="workspace-empty-description">You don’t have anything here yet — pick a starting point.</p>
+                <div class="workspace-empty-cards" id="empty-cards-grid"></div>
+              </div>
+            </div>
+
+            <!-- POPULATED ASSETS VIEW -->
+            <div id="workspace-assets-view" style="display:none"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ==================== FLOATING "ASK AI ASSISTANT" WIDGET ==================== -->
+  <div class="podo-float-anchor">
+    <div class="podo-pill" role="region" aria-label="AI Assistant">
+      <button type="button" class="podo-pill-avatar" id="podo-avatar-btn" aria-label="Open AI chat" style="background:linear-gradient(135deg,#0b2a6f,#2563eb,#60a5fa);color:#fff"></button>
+      <button type="button" class="podo-pill-input" id="podo-input-trigger">Ask AI Assistant</button>
+      <button type="button" class="podo-talk-btn" id="podo-talk-trigger" aria-label="Talk to AI Assistant">
+        <span class="voice-animated-icon" aria-hidden="true">
+          <span class="voice-bar"></span>
+          <span class="voice-bar"></span>
+          <span class="voice-bar"></span>
+        </span>
+        <span>Talk</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- AI ASSISTANT CHAT DRAWER -->
+  <aside class="podo-drawer" id="podo-drawer" aria-label="AI Assistant Chat">
+    <div class="podo-drawer-header">
+      <span id="podo-drawer-avatar" style="width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,0.2);display:grid;place-items:center;color:#fff;flex-shrink:0"></span>
+      <div class="podo-drawer-header-meta">
+        <strong>AI Assistant</strong>
+        <span>Chennai Techs Form • Ready to help</span>
+      </div>
+      <button type="button" class="podo-drawer-close" id="podo-drawer-close" aria-label="Close chat">✕</button>
+    </div>
+    <div class="podo-messages thin-scroll" id="podo-messages">
+      <div class="podo-msg podo-msg--bot">Hi! Tell me what you'd like to build today — a form, NDA, or workflow — and I'll set it up in seconds!</div>
+    </div>
+    <div class="podo-quick-replies">
+      <button type="button" class="podo-quick-btn" data-q="Create an RSVP form">Create a form</button>
+      <button type="button" class="podo-quick-btn" data-q="Create an NDA sign document">Sign an NDA</button>
+    </div>
+    <form class="podo-composer" id="podo-composer-form">
+      <input type="text" id="podo-input" placeholder="Ask AI Assistant anything…" autocomplete="off">
+      <button type="submit" class="podo-send-btn" aria-label="Send message">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 24 24" width="15" height="15"><path d="M3.4 20.4 21 12 3.4 3.6l-.1 6.7L15 12 3.3 13.7l.1 6.7Z"/></svg>
+      </button>
+    </form>
+  </aside>
+
+  <!-- ==================== GLOBAL MODAL BACKDROP ==================== -->
+  <div class="modal-backdrop" id="modal-backdrop"></div>
+
+  <!-- ==================== TOASTS ==================== -->
+  <div class="toast-container" id="toast-container" aria-live="polite"></div>
+
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="js/icons.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/excel-importer.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/wave-bg.js" defer></script>
+</body>
+</html>
