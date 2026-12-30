@@ -9,6 +9,7 @@ const crypto = require("crypto");
 const express = require("express");
 const nodemailer = require("nodemailer");
 const { db, logAudit } = require("./db");
+const { generateSubmissionPdfBuffer } = require("./pdf");
 
 const app = express();
 const PORT = Number(process.env.PORT || 3004);
@@ -544,7 +545,19 @@ app.post("/api/public/forms/:id/submit", async (req, res) => {
   db.prepare(`UPDATE forms SET submissions_count = submissions_count + 1, updated_at = ? WHERE id = ?`).run(Date.now(), form.id);
   logAudit("public", `Form submission on "${form.title}"`, "Submissions", clientIp(req));
 
-  // Server-side Green API forward (per-form override first, then global SQLite settings, then env vars)
+  // Generate aligned PDF buffer once (reused for both WhatsApp & Email attachments)
+  const pdfFileName = `${String(form.title || "form").replace(/[^a-z0-9_-]+/gi, "_")}_${subId}.pdf`;
+  let pdfBuffer = null;
+  try {
+    pdfBuffer = generateSubmissionPdfBuffer({
+      title: form.title,
+      subId,
+      submittedAt,
+      entries
+    });
+  } catch {}
+
+  // Server-side Green API forward AS PDF (per-form override first, then global SQLite settings, then env vars)
   const savedGreen = readSetting("green_api", {}) || {};
   const inst = (savedGreen.autoSend && savedGreen.instanceId) || process.env.GREEN_API_INSTANCE || "";
   const tok = (savedGreen.autoSend && savedGreen.token) || process.env.GREEN_API_TOKEN || "";
@@ -555,17 +568,38 @@ app.post("/api/public/forms/:id/submit", async (req, res) => {
   }
   let waStatus = "";
   if (inst && tok && grp) {
-    try {
-      const msg = `✅ New Submission: ${form.title}\n` + entries.map((e) => `• ${e.label}: ${e.value}`).join("\n");
-      const r = await fetch(`https://api.green-api.com/waInstance${encodeURIComponent(inst)}/sendMessage/${encodeURIComponent(tok)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chatId: grp, message: msg })
-      });
-      waStatus = r.ok
-        ? `WhatsApp notified (${settings.whatsappGroupId ? grp : (savedGreen.groupName || grp)})`
-        : "";
-    } catch {}
+    const caption = `✅ New Submission: ${form.title} (${subId})`;
+    let sentPdf = false;
+    if (pdfBuffer) {
+      try {
+        const fd = new FormData();
+        fd.append("chatId", grp);
+        fd.append("caption", caption);
+        fd.append("fileName", pdfFileName);
+        fd.append("file", new Blob([pdfBuffer], { type: "application/pdf" }), pdfFileName);
+        const r = await fetch(`https://api.green-api.com/waInstance${encodeURIComponent(inst)}/sendFileByUpload/${encodeURIComponent(tok)}`, {
+          method: "POST",
+          body: fd
+        });
+        if (r.ok) {
+          sentPdf = true;
+          waStatus = `WhatsApp PDF sent (${settings.whatsappGroupId ? grp : (savedGreen.groupName || grp)})`;
+        }
+      } catch {}
+    }
+    if (!sentPdf) {
+      try {
+        const msg = `${caption}\n` + entries.map((e) => `• ${e.label}: ${e.value}`).join("\n");
+        const r = await fetch(`https://api.green-api.com/waInstance${encodeURIComponent(inst)}/sendMessage/${encodeURIComponent(tok)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chatId: grp, message: msg })
+        });
+        waStatus = r.ok
+          ? `WhatsApp notified (${settings.whatsappGroupId ? grp : (savedGreen.groupName || grp)})`
+          : "";
+      } catch {}
+    }
   }
 
   // Server-side Email (Nodemailer / SMTP) auto-notify
@@ -592,7 +626,8 @@ app.post("/api/public/forms/:id/submit", async (req, res) => {
         to: notifyTo,
         subject: `New Submission: ${form.title}`,
         text: textBody,
-        html: htmlBody
+        html: htmlBody,
+        attachments: pdfBuffer ? [{ filename: pdfFileName, content: pdfBuffer, contentType: "application/pdf" }] : []
       });
       emailStatus = `Email notified (${notifyTo})`;
       logAudit("public", `Email notification sent for "${form.title}" to ${notifyTo}`, "Submissions", clientIp(req));
