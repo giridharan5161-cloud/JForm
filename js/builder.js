@@ -909,6 +909,7 @@
                 <th style="text-align:left;padding:10px 12px;border-bottom:1px solid rgba(148,163,184,0.28);white-space:nowrap">#</th>
                 <th style="text-align:left;padding:10px 12px;border-bottom:1px solid rgba(148,163,184,0.28);white-space:nowrap">Submitted At</th>
                 ${allLabels.map((l) => `<th style="text-align:left;padding:10px 12px;border-bottom:1px solid rgba(148,163,184,0.28);white-space:nowrap">${esc(l)}</th>`).join("")}
+                <th style="text-align:center;padding:10px 12px;border-bottom:1px solid rgba(148,163,184,0.28);white-space:nowrap">Action</th>
               </tr>
             </thead>
             <tbody>
@@ -924,6 +925,9 @@
                     <td style="padding:9px 12px;opacity:0.75">${rows.length - i}</td>
                     <td style="padding:9px 12px;white-space:nowrap">${esc(dt)}</td>
                     ${allLabels.map((l) => `<td style="padding:9px 12px">${esc(map[l] || "—")}</td>`).join("")}
+                    <td style="text-align:center;padding:9px 12px;white-space:nowrap">
+                      <button type="button" class="btn-outline sub-view-btn" data-idx="${i}" style="height:28px;padding:0 12px;font-size:12px;font-weight:600;border-radius:6px">View</button>
+                    </td>
                   </tr>
                 `;
               }).join("")}
@@ -932,6 +936,61 @@
         </div>
       `;
     }
+
+    function openSubmissionModal(r, num) {
+      const existing = document.getElementById("sub-view-modal-bd");
+      if (existing) existing.remove();
+      const dt = r.submittedAt ? new Date(r.submittedAt).toLocaleString() : "-";
+      const entries = Array.isArray(r.entries) ? r.entries : [];
+      const bd = document.createElement("div");
+      bd.id = "sub-view-modal-bd";
+      bd.style.cssText = "position:fixed;inset:0;background:rgba(2,6,23,0.72);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:18px;z-index:9999";
+      bd.innerHTML = `
+        <div role="dialog" aria-modal="true" style="width:100%;max-width:580px;max-height:86vh;display:flex;flex-direction:column;background:var(--ee-surface,#0b1736);color:var(--ee-text,#f8fafc);border:1px solid rgba(96,165,250,0.32);border-radius:14px;box-shadow:0 24px 64px rgba(0,0,0,0.55);overflow:hidden">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;border-bottom:1px solid rgba(148,163,184,0.22);background:linear-gradient(135deg,#061538 0%,#0e307a 100%);color:#fff">
+            <div>
+              <div style="font-size:16px;font-weight:700">${esc(formState.title)} — Submission #${num}</div>
+              <div style="font-size:12px;opacity:0.82;margin-top:2px">Submitted at: ${esc(dt)}${r.id ? ` · ID: ${esc(r.id)}` : ""}</div>
+            </div>
+            <button type="button" id="sub-modal-close-x" aria-label="Close" style="width:32px;height:32px;border-radius:8px;border:1px solid rgba(255,255,255,0.25);background:rgba(255,255,255,0.12);color:#fff;font-size:16px;cursor:pointer">✕</button>
+          </div>
+          <div style="padding:18px 20px;overflow:auto;display:flex;flex-direction:column;gap:12px">
+            ${entries.length
+              ? entries.map((e) => `
+                <div style="padding:10px 14px;border-radius:8px;border:1px solid rgba(148,163,184,0.22);background:rgba(15,23,42,0.32)">
+                  <div style="font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.4px;opacity:0.72;margin-bottom:4px">${esc(e.label || "Field")}</div>
+                  <div style="font-size:14px;white-space:pre-wrap;word-break:break-word">${esc(e.value || "—")}</div>
+                </div>
+              `).join("")
+              : `<div style="opacity:0.75;font-size:13px">No field entries recorded.</div>`
+            }
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:10px;padding:14px 20px;border-top:1px solid rgba(148,163,184,0.22)">
+            <button type="button" class="btn-outline" id="sub-modal-print" style="height:34px;padding:0 14px;font-size:12.5px">Print</button>
+            <button type="button" class="btn-orange" id="sub-modal-close-btn" style="height:34px;padding:0 16px;font-size:12.5px">Close</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(bd);
+      const closeModal = () => bd.remove();
+      bd.querySelector("#sub-modal-close-x").onclick = closeModal;
+      bd.querySelector("#sub-modal-close-btn").onclick = closeModal;
+      bd.querySelector("#sub-modal-print").onclick = () => {
+        const w = window.open("", "_blank", "width=720,height=640");
+        if (!w) return;
+        w.document.write(`<!doctype html><html><head><title>${esc(formState.title)} - Submission #${num}</title><style>body{font-family:sans-serif;padding:24px;color:#0f172a}h2{margin:0 0 6px}p{margin:0 0 18px;color:#475569;font-size:13px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cbd5e1;padding:10px 12px;text-align:left;font-size:14px}th{background:#f1f5f9;width:34%}</style></head><body><h2>${esc(formState.title)} — Submission #${num}</h2><p>Submitted at: ${esc(dt)}</p><table>${entries.map((e) => `<tr><th>${esc(e.label || "Field")}</th><td>${esc(e.value || "—")}</td></tr>`).join("")}</table></body></html>`);
+        w.document.close();
+        w.focus();
+        w.print();
+      };
+    }
+
+    host.querySelectorAll(".sub-view-btn").forEach((btn) => {
+      btn.onclick = () => {
+        const idx = Number(btn.dataset.idx);
+        openSubmissionModal(rows[idx], rows.length - idx);
+      };
+    });
 
     const refBtn = host.querySelector("#sub-refresh-btn");
     if (refBtn) refBtn.onclick = () => renderSubmissionsTab();
