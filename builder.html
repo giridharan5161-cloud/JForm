@@ -3,6 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0b1f52">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.json">
   <title>Form Builder | Chennai Techs Form</title>
   <link rel="preload" href="assets/fonts/Circular-Book.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/Circular-Medium.woff2" as="font" type="font/woff2" crossorigin>
@@ -87,6 +92,7 @@
         <button type="button" class="fb-tab-btn is-active" data-fb-tab="build" role="tab">BUILD</button>
         <button type="button" class="fb-tab-btn" data-fb-tab="settings" role="tab">SETTINGS</button>
         <button type="button" class="fb-tab-btn" data-fb-tab="publish" role="tab">PUBLISH</button>
+        <button type="button" class="fb-tab-btn" data-fb-tab="submissions" role="tab">SUBMISSIONS</button>
       </div>
 
       <div class="fb-preview-wrap">
@@ -162,6 +168,9 @@
 
         <!-- PUBLISH TAB CONTENT -->
         <div id="fb-tab-publish" class="fb-alt-view" style="display:none"></div>
+
+        <!-- SUBMISSIONS TAB CONTENT -->
+        <div id="fb-tab-submissions" class="fb-alt-view" style="display:none;max-width:1080px;width:94%"></div>
       </main>
 
       <!-- Floating Right Tool Rail -->
@@ -287,9 +296,12 @@
 
   <div class="toast-container" id="toast-container" aria-live="polite"></div>
 
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js" defer crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.4/jspdf.plugin.autotable.min.js" defer crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="js/icons.js"></script>
   <script src="js/store.js"></script>
   <script src="js/builder-data.js"></script>
   <script src="js/builder.js"></script>
+  <script>if ("serviceWorker" in navigator) { navigator.serviceWorker.register("sw.js").catch(function () {}); }</script>
 </body>
 </html>

@@ -720,14 +720,75 @@
       <p class="sub">Configure form behavior, notifications, and thank-you message.</p>
       <div class="form-field"><label>Form Title</label><input id="set-title" value="${esc(formState.title)}"></div>
       <div class="form-field"><label>Form Status</label><select id="set-status"><option ${formState.settings.status === "Enabled" ? "selected" : ""}>Enabled</option><option ${formState.settings.status === "Disabled" ? "selected" : ""}>Disabled</option></select></div>
-      <div class="form-field"><label>Notification Email</label><input id="set-email" type="email" value="${esc(formState.settings.notifyEmail)}"></div>
+      <div class="form-field"><label>Notification Email</label><input id="set-email" type="email" value="${esc(formState.settings.notifyEmail || "")}" placeholder="e.g. team@company.com"></div>
+      <div class="form-field">
+        <label>WhatsApp Group ID / Number (Per-Form)</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <input id="set-wa-group" type="text" value="${esc(formState.settings.whatsappGroupId || "")}" placeholder="e.g. 1203630xxxx@g.us or 919876543210@c.us" style="flex:1;min-width:220px">
+          <button type="button" class="btn-outline" id="set-wa-discover-btn" style="height:38px;padding:0 14px;font-size:12.5px;white-space:nowrap">Discover Groups</button>
+        </div>
+        <div id="set-wa-picker-wrap" style="display:none;margin-top:8px">
+          <select id="set-wa-group-select" style="width:100%">
+            <option value="">Select a discovered WhatsApp group…</option>
+          </select>
+        </div>
+        <div id="set-wa-status" style="font-size:11.5px;margin-top:4px;opacity:0.78">Optional — overrides the global Green API Group ID for this form only. Leave blank to use the default group from Account → Security.</div>
+      </div>
       <div class="form-field"><label>Thank You Message</label><textarea id="set-ty" rows="3">${esc(formState.settings.thankYou)}</textarea></div>
       <button type="button" class="btn-orange" id="set-save-btn">Save Settings</button>
     `;
+    const discBtn = host.querySelector("#set-wa-discover-btn");
+    const pickerWrap = host.querySelector("#set-wa-picker-wrap");
+    const groupSelect = host.querySelector("#set-wa-group-select");
+    const waStatusEl = host.querySelector("#set-wa-status");
+    const waInput = host.querySelector("#set-wa-group");
+    if (groupSelect && waInput) {
+      groupSelect.onchange = () => {
+        if (groupSelect.value) {
+          waInput.value = groupSelect.value;
+          formState.settings.whatsappGroupId = groupSelect.value;
+          showToast("WhatsApp group selected — click Save Settings to apply.");
+        }
+      };
+    }
+    if (discBtn) {
+      discBtn.onclick = async () => {
+        discBtn.disabled = true;
+        discBtn.textContent = "Discovering…";
+        if (waStatusEl) waStatusEl.textContent = "Fetching WhatsApp groups from Green API…";
+        try {
+          const tok = localStorage.getItem("jf_auth_token_v1") || "";
+          const res = await fetch("/api/green-api/groups", {
+            headers: tok ? { Authorization: `Bearer ${tok}` } : {}
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          const groups = Array.isArray(data.groups) ? data.groups : [];
+          if (!groups.length) {
+            if (waStatusEl) waStatusEl.textContent = "No WhatsApp groups found on this connected Green API account.";
+            if (pickerWrap) pickerWrap.style.display = "none";
+          } else {
+            groupSelect.innerHTML = `<option value="">Select a WhatsApp group (${groups.length} found)…</option>` +
+              groups.map((g) => `<option value="${esc(g.id)}" ${g.id === waInput.value ? "selected" : ""}>${esc(g.name)} (${esc(g.id)})</option>`).join("");
+            if (pickerWrap) pickerWrap.style.display = "block";
+            if (waStatusEl) waStatusEl.textContent = `Found ${groups.length} WhatsApp group(s). Pick one from the dropdown above, then click Save Settings.`;
+            showToast(`Found ${groups.length} WhatsApp group(s)!`);
+          }
+        } catch (err) {
+          if (waStatusEl) waStatusEl.textContent = `Discover failed: ${err.message}`;
+          showToast(err.message || "Could not fetch WhatsApp groups");
+        } finally {
+          discBtn.disabled = false;
+          discBtn.textContent = "Discover Groups";
+        }
+      };
+    }
+
     host.querySelector("#set-save-btn").onclick = () => {
       formState.title = host.querySelector("#set-title").value.trim() || "Form";
       formState.settings.status = host.querySelector("#set-status").value;
       formState.settings.notifyEmail = host.querySelector("#set-email").value.trim();
+      formState.settings.whatsappGroupId = host.querySelector("#set-wa-group").value.trim();
       formState.settings.thankYou = host.querySelector("#set-ty").value;
       document.getElementById("fb-form-title").value = formState.title;
       document.getElementById("fb-canvas-title").textContent = formState.title;
@@ -769,6 +830,324 @@
       navigator.clipboard?.writeText(embedCode).catch(() => {});
       showToast("Embed code copied!");
     };
+  }
+
+  async function renderSubmissionsTab() {
+    const host = document.getElementById("fb-tab-submissions");
+    if (!host) return;
+    host.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <div>
+          <h2 style="margin:0">Submissions</h2>
+          <p class="sub" style="margin:4px 0 0">View all responses submitted for <strong>${esc(formState.title)}</strong>.</p>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button type="button" class="btn-outline" id="sub-refresh-btn" style="height:32px;padding:0 12px;font-size:12px">Refresh</button>
+          <button type="button" class="btn-orange" id="sub-export-btn" style="height:32px;padding:0 12px;font-size:12px">Export CSV</button>
+        </div>
+      </div>
+      <div id="sub-table-wrap" style="margin-top:16px;font-size:13px;opacity:0.8">Loading submissions…</div>
+    `;
+
+    let rows = [];
+    let sourceLabel = "SQLite Database";
+    try {
+      const tok = localStorage.getItem("jf_auth_token_v1") || "";
+      const res = await fetch(`/api/forms/${encodeURIComponent(formId)}/submissions`, {
+        headers: tok ? { Authorization: `Bearer ${tok}` } : {}
+      });
+      if (res.ok) {
+        const data = await res.json();
+        rows = Array.isArray(data) ? data : (data.submissions || []);
+      } else {
+        throw new Error("API unavailable");
+      }
+    } catch {
+      sourceLabel = "Local Storage";
+      try {
+        const allSubs = JSON.parse(localStorage.getItem("jf_submissions_v1") || "{}");
+        rows = Array.isArray(allSubs[formId]) ? allSubs[formId] : [];
+      } catch {}
+    }
+
+    const wrap = host.querySelector("#sub-table-wrap");
+    if (!wrap) return;
+
+    const allLabels = [];
+    rows.forEach((r) => {
+      (r.entries || []).forEach((e) => {
+        if (e && e.label && !allLabels.includes(e.label)) allLabels.push(e.label);
+      });
+    });
+
+    if (!rows.length) {
+      const baseDir = window.location.pathname.replace(/[^/]*$/, "");
+      const shareUrl = `${window.location.origin}${baseDir}view.html?id=${encodeURIComponent(formId)}`;
+      wrap.style.opacity = "1";
+      wrap.innerHTML = `
+        <div style="padding:36px 20px;text-align:center;border:1px dashed rgba(148,163,184,0.35);border-radius:10px">
+          <div style="font-size:32px;margin-bottom:8px">📥</div>
+          <div style="font-weight:700;font-size:15px">No submissions yet</div>
+          <p style="font-size:12.5px;opacity:0.75;margin:6px 0 14px">Share or open your live form to collect responses.</p>
+          <a href="${esc(shareUrl)}" target="_blank" rel="noopener noreferrer" class="btn-orange" style="display:inline-flex;align-items:center;height:32px;padding:0 14px;font-size:12.5px;text-decoration:none;border-radius:7px">Open Live Form</a>
+        </div>
+      `;
+    } else {
+      wrap.style.opacity = "1";
+      wrap.innerHTML = `
+        <div style="margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:12px;opacity:0.82">
+          <span>Total: <strong>${rows.length}</strong> submission${rows.length === 1 ? "" : "s"} · Source: ${esc(sourceLabel)}</span>
+          <span id="sub-sel-count">0 selected</span>
+        </div>
+        <div style="overflow:auto;max-height:460px;border:1px solid rgba(148,163,184,0.28);border-radius:10px">
+          <table style="width:100%;border-collapse:collapse;font-size:12.5px;min-width:520px">
+            <thead>
+              <tr style="background:rgba(30,58,138,0.22);position:sticky;top:0;z-index:1">
+                <th style="width:36px;text-align:center;padding:10px 8px;border-bottom:1px solid rgba(148,163,184,0.28)">
+                  <input type="checkbox" id="sub-select-all" aria-label="Select all submissions" style="width:15px;height:15px;cursor:pointer">
+                </th>
+                <th style="text-align:left;padding:10px 12px;border-bottom:1px solid rgba(148,163,184,0.28);white-space:nowrap">#</th>
+                <th style="text-align:left;padding:10px 12px;border-bottom:1px solid rgba(148,163,184,0.28);white-space:nowrap">Submitted At</th>
+                ${allLabels.map((l) => `<th style="text-align:left;padding:10px 12px;border-bottom:1px solid rgba(148,163,184,0.28);white-space:nowrap">${esc(l)}</th>`).join("")}
+                <th style="text-align:center;padding:10px 12px;border-bottom:1px solid rgba(148,163,184,0.28);white-space:nowrap">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.map((r, i) => {
+                const map = {};
+                (r.entries || []).forEach((e) => { if (e && e.label) map[e.label] = e.value || ""; });
+                const dt = r.submittedAt ? new Date(r.submittedAt).toLocaleString() : "-";
+                return `
+                  <tr style="border-bottom:1px solid rgba(148,163,184,0.16)">
+                    <td style="text-align:center;padding:9px 8px">
+                      <input type="checkbox" class="sub-row-cb" data-idx="${i}" aria-label="Select submission ${rows.length - i}" style="width:15px;height:15px;cursor:pointer">
+                    </td>
+                    <td style="padding:9px 12px;opacity:0.75">${rows.length - i}</td>
+                    <td style="padding:9px 12px;white-space:nowrap">${esc(dt)}</td>
+                    ${allLabels.map((l) => `<td style="padding:9px 12px">${esc(map[l] || "—")}</td>`).join("")}
+                    <td style="text-align:center;padding:9px 12px;white-space:nowrap">
+                      <div style="display:inline-flex;gap:6px;align-items:center">
+                        <button type="button" class="btn-outline sub-view-btn" data-idx="${i}" style="height:28px;padding:0 11px;font-size:12px;font-weight:600;border-radius:6px">View</button>
+                        <button type="button" class="btn-orange sub-pdf-btn" data-idx="${i}" style="height:28px;padding:0 11px;font-size:12px;font-weight:600;border-radius:6px">PDF</button>
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function downloadSubmissionPdf(r, num) {
+      const dt = r.submittedAt ? new Date(r.submittedAt).toLocaleString() : "-";
+      const entries = Array.isArray(r.entries) ? r.entries : [];
+      const titleText = `${formState.title || "Form"} — Submission #${num}`;
+      const safeName = `${String(formState.title || "form").replace(/[^a-z0-9_-]+/gi, "_")}_submission_${num}.pdf`;
+
+      if (window.jspdf && window.jspdf.jsPDF) {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
+        const pageW = doc.internal.pageSize.getWidth();
+        const pageH = doc.internal.pageSize.getHeight();
+
+        // Branded navy header banner
+        doc.setFillColor(11, 31, 82);
+        doc.rect(0, 0, pageW, 88, "F");
+        doc.setTextColor(255, 255, 255);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(17);
+        doc.text(titleText, 40, 38);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(10.5);
+        doc.setTextColor(219, 234, 254);
+        doc.text(`Submitted: ${dt}${r.id ? `   |   ID: ${r.id}` : ""}`, 40, 60);
+        doc.text("Chennai Techs Form", pageW - 40, 60, { align: "right" });
+
+        // Properly aligned table of entries
+        const tableRows = entries.length
+          ? entries.map((e) => [String(e.label || "Field"), String(e.value || "—")])
+          : [["Status", "No field entries recorded."]];
+
+        if (typeof doc.autoTable === "function") {
+          doc.autoTable({
+            startY: 112,
+            head: [["Field", "Response"]],
+            body: tableRows,
+            margin: { left: 40, right: 40, bottom: 52 },
+            theme: "grid",
+            styles: {
+              font: "helvetica",
+              fontSize: 10.5,
+              cellPadding: { top: 9, right: 12, bottom: 9, left: 12 },
+              textColor: [15, 23, 42],
+              lineColor: [203, 213, 225],
+              lineWidth: 0.75,
+              valign: "top",
+              overflow: "linebreak"
+            },
+            headStyles: {
+              fillColor: [22, 68, 168],
+              textColor: [255, 255, 255],
+              fontStyle: "bold",
+              fontSize: 11
+            },
+            alternateRowStyles: {
+              fillColor: [241, 245, 249]
+            },
+            columnStyles: {
+              0: { cellWidth: 175, fontStyle: "bold", textColor: [30, 41, 59] },
+              1: { cellWidth: "auto" }
+            },
+            didDrawPage: (data) => {
+              const pCount = doc.internal.getNumberOfPages();
+              doc.setFontSize(9);
+              doc.setTextColor(100, 116, 139);
+              doc.text(`Generated by Chennai Techs Form`, 40, pageH - 24);
+              doc.text(`Page ${data.pageNumber} of ${pCount}`, pageW - 40, pageH - 24, { align: "right" });
+            }
+          });
+        } else {
+          let y = 120;
+          doc.setTextColor(15, 23, 42);
+          tableRows.forEach(([k, v]) => {
+            doc.setFont("helvetica", "bold"); doc.setFontSize(10.5); doc.text(`${k}:`, 40, y);
+            doc.setFont("helvetica", "normal"); doc.text(v, 200, y, { maxWidth: pageW - 240 });
+            y += 26;
+          });
+        }
+
+        doc.save(safeName);
+        showToast(`Downloaded ${safeName}`);
+        return;
+      }
+
+      // Fallback print-to-PDF if jsPDF CDN is unavailable
+      const w = window.open("", "_blank", "width=760,height=680");
+      if (!w) { showToast("Popup blocked — please allow popups to download PDF."); return; }
+      w.document.write(`<!doctype html><html><head><title>${esc(titleText)}</title><style>body{font-family:sans-serif;margin:0;color:#0f172a}.hd{background:#0b1f52;color:#fff;padding:24px 32px}.hd h2{margin:0;font-size:20px}.hd p{margin:6px 0 0;font-size:12px;color:#dbeafe}.wrap{padding:24px 32px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cbd5e1;padding:10px 12px;text-align:left;font-size:13.5px;vertical-align:top}thead th{background:#1644a8;color:#fff}tbody tr:nth-child(even){background:#f1f5f9}tbody td:first-child{font-weight:700;width:34%}</style></head><body><div class="hd"><h2>${esc(titleText)}</h2><p>Submitted: ${esc(dt)}${r.id ? ` | ID: ${esc(r.id)}` : ""}</p></div><div class="wrap"><table><thead><tr><th>Field</th><th>Response</th></tr></thead><tbody>${entries.map((e) => `<tr><td>${esc(e.label || "Field")}</td><td>${esc(e.value || "—")}</td></tr>`).join("")}</tbody></table></div></body></html>`);
+      w.document.close();
+      w.focus();
+      w.print();
+    }
+
+    function openSubmissionModal(r, num) {
+      const existing = document.getElementById("sub-view-modal-bd");
+      if (existing) existing.remove();
+      const dt = r.submittedAt ? new Date(r.submittedAt).toLocaleString() : "-";
+      const entries = Array.isArray(r.entries) ? r.entries : [];
+      const bd = document.createElement("div");
+      bd.id = "sub-view-modal-bd";
+      bd.style.cssText = "position:fixed;inset:0;background:rgba(2,6,23,0.72);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:18px;z-index:9999";
+      bd.innerHTML = `
+        <div role="dialog" aria-modal="true" style="width:100%;max-width:580px;max-height:86vh;display:flex;flex-direction:column;background:var(--ee-surface,#0b1736);color:var(--ee-text,#f8fafc);border:1px solid rgba(96,165,250,0.32);border-radius:14px;box-shadow:0 24px 64px rgba(0,0,0,0.55);overflow:hidden">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;border-bottom:1px solid rgba(148,163,184,0.22);background:linear-gradient(135deg,#061538 0%,#0e307a 100%);color:#fff">
+            <div>
+              <div style="font-size:16px;font-weight:700">${esc(formState.title)} — Submission #${num}</div>
+              <div style="font-size:12px;opacity:0.82;margin-top:2px">Submitted at: ${esc(dt)}${r.id ? ` · ID: ${esc(r.id)}` : ""}</div>
+            </div>
+            <button type="button" id="sub-modal-close-x" aria-label="Close" style="width:32px;height:32px;border-radius:8px;border:1px solid rgba(255,255,255,0.25);background:rgba(255,255,255,0.12);color:#fff;font-size:16px;cursor:pointer">✕</button>
+          </div>
+          <div style="padding:18px 20px;overflow:auto;display:flex;flex-direction:column;gap:12px">
+            ${entries.length
+              ? entries.map((e) => `
+                <div style="padding:10px 14px;border-radius:8px;border:1px solid rgba(148,163,184,0.22);background:rgba(15,23,42,0.32)">
+                  <div style="font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.4px;opacity:0.72;margin-bottom:4px">${esc(e.label || "Field")}</div>
+                  <div style="font-size:14px;white-space:pre-wrap;word-break:break-word">${esc(e.value || "—")}</div>
+                </div>
+              `).join("")
+              : `<div style="opacity:0.75;font-size:13px">No field entries recorded.</div>`
+            }
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:10px;padding:14px 20px;border-top:1px solid rgba(148,163,184,0.22)">
+            <button type="button" class="btn-outline" id="sub-modal-print" style="height:34px;padding:0 14px;font-size:12.5px">Print</button>
+            <button type="button" class="btn-orange" id="sub-modal-pdf" style="height:34px;padding:0 14px;font-size:12.5px">Download PDF</button>
+            <button type="button" class="btn-outline" id="sub-modal-close-btn" style="height:34px;padding:0 16px;font-size:12.5px">Close</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(bd);
+      const closeModal = () => bd.remove();
+      bd.querySelector("#sub-modal-close-x").onclick = closeModal;
+      bd.querySelector("#sub-modal-close-btn").onclick = closeModal;
+      bd.querySelector("#sub-modal-pdf").onclick = () => downloadSubmissionPdf(r, num);
+      bd.querySelector("#sub-modal-print").onclick = () => {
+        const w = window.open("", "_blank", "width=720,height=640");
+        if (!w) return;
+        w.document.write(`<!doctype html><html><head><title>${esc(formState.title)} - Submission #${num}</title><style>body{font-family:sans-serif;padding:24px;color:#0f172a}h2{margin:0 0 6px}p{margin:0 0 18px;color:#475569;font-size:13px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #cbd5e1;padding:10px 12px;text-align:left;font-size:14px}th{background:#f1f5f9;width:34%}</style></head><body><h2>${esc(formState.title)} — Submission #${num}</h2><p>Submitted at: ${esc(dt)}</p><table>${entries.map((e) => `<tr><th>${esc(e.label || "Field")}</th><td>${esc(e.value || "—")}</td></tr>`).join("")}</table></body></html>`);
+        w.document.close();
+        w.focus();
+        w.print();
+      };
+    }
+
+    host.querySelectorAll(".sub-view-btn").forEach((btn) => {
+      btn.onclick = () => {
+        const idx = Number(btn.dataset.idx);
+        openSubmissionModal(rows[idx], rows.length - idx);
+      };
+    });
+    host.querySelectorAll(".sub-pdf-btn").forEach((btn) => {
+      btn.onclick = () => {
+        const idx = Number(btn.dataset.idx);
+        downloadSubmissionPdf(rows[idx], rows.length - idx);
+      };
+    });
+
+    const refBtn = host.querySelector("#sub-refresh-btn");
+    if (refBtn) refBtn.onclick = () => renderSubmissionsTab();
+
+    const expBtn = host.querySelector("#sub-export-btn");
+    const selAllCb = host.querySelector("#sub-select-all");
+    const rowCbs = Array.from(host.querySelectorAll(".sub-row-cb"));
+    const selCountEl = host.querySelector("#sub-sel-count");
+
+    function updateSelState() {
+      const checked = rowCbs.filter((cb) => cb.checked);
+      if (selCountEl) selCountEl.textContent = `${checked.length} selected`;
+      if (selAllCb) {
+        selAllCb.checked = rowCbs.length > 0 && checked.length === rowCbs.length;
+        selAllCb.indeterminate = checked.length > 0 && checked.length < rowCbs.length;
+      }
+      if (expBtn) {
+        expBtn.textContent = checked.length > 0 ? `Export Selected (${checked.length})` : "Export CSV";
+      }
+    }
+
+    if (selAllCb) {
+      selAllCb.onchange = () => {
+        rowCbs.forEach((cb) => { cb.checked = selAllCb.checked; });
+        updateSelState();
+      };
+    }
+    rowCbs.forEach((cb) => { cb.onchange = updateSelState; });
+
+    if (expBtn) {
+      expBtn.onclick = () => {
+        if (!rows.length) { showToast("No submissions to export."); return; }
+        const checkedIdx = rowCbs.filter((cb) => cb.checked).map((cb) => Number(cb.dataset.idx));
+        const targetRows = checkedIdx.length > 0
+          ? checkedIdx.map((idx) => ({ row: rows[idx], num: rows.length - idx }))
+          : rows.map((row, idx) => ({ row, num: rows.length - idx }));
+        const csvEsc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+        const header = ["#", "Submitted At", ...allLabels].map(csvEsc).join(",");
+        const lines = targetRows.map(({ row: r, num }) => {
+          const map = {};
+          (r.entries || []).forEach((e) => { if (e && e.label) map[e.label] = e.value || ""; });
+          const dt = r.submittedAt ? new Date(r.submittedAt).toLocaleString() : "";
+          return [num, dt, ...allLabels.map((l) => map[l] || "")].map(csvEsc).join(",");
+        });
+        const blob = new Blob([[header, ...lines].join("\r\n")], { type: "text/csv;charset=utf-8;" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        const suffix = checkedIdx.length > 0 ? `_selected_${checkedIdx.length}` : "";
+        a.download = `${String(formState.title || "form").replace(/[^a-z0-9_-]+/gi, "_")}_submissions${suffix}.csv`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        showToast(checkedIdx.length > 0 ? `Exported ${checkedIdx.length} selected submission(s)!` : "All submissions exported to CSV!");
+      };
+    }
   }
 
   /* ------------------------------------------------------------------------
@@ -921,7 +1300,7 @@
       }
     });
 
-    // Top tabs BUILD / SETTINGS / PUBLISH
+    // Top tabs BUILD / SETTINGS / PUBLISH / SUBMISSIONS
     document.querySelectorAll("[data-fb-tab]").forEach((btn) => {
       btn.onclick = () => {
         activeTopTab = btn.dataset.fbTab;
@@ -929,8 +1308,18 @@
         document.getElementById("fb-tab-build").style.display = activeTopTab === "build" ? "flex" : "none";
         document.getElementById("fb-tab-settings").style.display = activeTopTab === "settings" ? "block" : "none";
         document.getElementById("fb-tab-publish").style.display = activeTopTab === "publish" ? "block" : "none";
+        const subTab = document.getElementById("fb-tab-submissions");
+        if (subTab) subTab.style.display = activeTopTab === "submissions" ? "block" : "none";
+        const isBuild = activeTopTab === "build";
+        const rail = document.getElementById("fb-right-rail");
+        const elP = document.getElementById("fb-elements-panel");
+        const pillP = document.getElementById("fb-add-element-pill");
+        if (rail) rail.style.display = isBuild ? "" : "none";
+        if (elP) elP.style.display = isBuild ? "" : "none";
+        if (pillP) pillP.style.display = isBuild ? "" : "none";
         if (activeTopTab === "settings") renderSettingsTab();
         if (activeTopTab === "publish") renderPublishTab();
+        if (activeTopTab === "submissions") renderSubmissionsTab();
       };
     });
 

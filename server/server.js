@@ -7,7 +7,9 @@ require("dotenv").config();
 const path = require("path");
 const crypto = require("crypto");
 const express = require("express");
+const nodemailer = require("nodemailer");
 const { db, logAudit } = require("./db");
+const { generateSubmissionPdfBuffer } = require("./pdf");
 
 const app = express();
 const PORT = Number(process.env.PORT || 3004);
@@ -494,7 +496,36 @@ app.put("/api/settings/:key", requireAuth, (req, res) => {
     logAudit(req.user.email, "Updated Green API WhatsApp settings", "Security", clientIp(req));
     return res.json({ ok: true });
   }
+  if (k === "smtp") {
+    if (req.user.role !== "admin") return res.status(403).json({ error: "Only Administrators can update SMTP settings" });
+    writeSetting("smtp", val || {});
+    logAudit(req.user.email, "Updated Email SMTP settings", "Security", clientIp(req));
+    return res.json({ ok: true });
+  }
   return res.status(400).json({ error: "Unknown settings key" });
+});
+
+app.get("/api/green-api/groups", requireAuth, async (req, res) => {
+  const savedGreen = readSetting("green_api", {}) || {};
+  const inst = savedGreen.instanceId || process.env.GREEN_API_INSTANCE || "";
+  const tok = savedGreen.token || process.env.GREEN_API_TOKEN || "";
+  if (!inst || !tok) {
+    return res.status(400).json({ error: "Green API Instance ID and API Token are not configured in Account → Security (or server/.env)." });
+  }
+  try {
+    const r = await fetch(`https://api.green-api.com/waInstance${encodeURIComponent(inst)}/getChats/${encodeURIComponent(tok)}`);
+    if (!r.ok) {
+      return res.status(502).json({ error: `Green API returned HTTP ${r.status}` });
+    }
+    const chats = await r.json();
+    const groups = (Array.isArray(chats) ? chats : [])
+      .filter((c) => c && typeof c.id === "string" && c.id.endsWith("@g.us"))
+      .map((c) => ({ id: c.id, name: c.name || c.id }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    return res.json({ groups });
+  } catch (err) {
+    return res.status(502).json({ error: err.message || "Failed to contact Green API" });
+  }
 });
 
 // ---------- SUBMISSIONS + OPTIONAL GREEN API FORWARD ----------
@@ -514,25 +545,159 @@ app.post("/api/public/forms/:id/submit", async (req, res) => {
   db.prepare(`UPDATE forms SET submissions_count = submissions_count + 1, updated_at = ? WHERE id = ?`).run(Date.now(), form.id);
   logAudit("public", `Form submission on "${form.title}"`, "Submissions", clientIp(req));
 
-  // Server-side Green API forward (reads saved SQLite settings first, falls back to env vars)
+  // Generate aligned PDF buffer once (reused for both WhatsApp & Email attachments)
+  const pdfFileName = `${String(form.title || "form").replace(/[^a-z0-9_-]+/gi, "_")}_${subId}.pdf`;
+  let pdfBuffer = null;
+  try {
+    pdfBuffer = generateSubmissionPdfBuffer({
+      title: form.title,
+      subId,
+      submittedAt,
+      entries
+    });
+  } catch {}
+
+  // Server-side Green API forward AS PDF (per-form override first, then global SQLite settings, then env vars)
   const savedGreen = readSetting("green_api", {}) || {};
   const inst = (savedGreen.autoSend && savedGreen.instanceId) || process.env.GREEN_API_INSTANCE || "";
   const tok = (savedGreen.autoSend && savedGreen.token) || process.env.GREEN_API_TOKEN || "";
-  const grp = (savedGreen.autoSend && savedGreen.groupId) || process.env.GREEN_API_GROUP_ID || "";
+  let grp = String(settings.whatsappGroupId || (savedGreen.autoSend && savedGreen.groupId) || process.env.GREEN_API_GROUP_ID || "").trim();
+  if (grp && !grp.includes("@")) {
+    const digits = grp.replace(/\D/g, "");
+    if (digits.length >= 10) grp = `${digits}@c.us`;
+  }
   let waStatus = "";
   if (inst && tok && grp) {
-    try {
-      const msg = `✅ New Submission: ${form.title}\n` + entries.map((e) => `• ${e.label}: ${e.value}`).join("\n");
-      const r = await fetch(`https://api.green-api.com/waInstance${encodeURIComponent(inst)}/sendMessage/${encodeURIComponent(tok)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chatId: grp, message: msg })
-      });
-      waStatus = r.ok ? `WhatsApp group notified (${savedGreen.groupName || grp})` : "";
-    } catch {}
+    const caption = `✅ New Submission: ${form.title} (${subId})`;
+    let sentPdf = false;
+    if (pdfBuffer) {
+      try {
+        const fd = new FormData();
+        fd.append("chatId", grp);
+        fd.append("caption", caption);
+        fd.append("fileName", pdfFileName);
+        fd.append("file", new Blob([pdfBuffer], { type: "application/pdf" }), pdfFileName);
+        const r = await fetch(`https://api.green-api.com/waInstance${encodeURIComponent(inst)}/sendFileByUpload/${encodeURIComponent(tok)}`, {
+          method: "POST",
+          body: fd
+        });
+        if (r.ok) {
+          sentPdf = true;
+          waStatus = `WhatsApp PDF sent (${settings.whatsappGroupId ? grp : (savedGreen.groupName || grp)})`;
+        }
+      } catch {}
+    }
+    if (!sentPdf) {
+      try {
+        const msg = `${caption}\n` + entries.map((e) => `• ${e.label}: ${e.value}`).join("\n");
+        const r = await fetch(`https://api.green-api.com/waInstance${encodeURIComponent(inst)}/sendMessage/${encodeURIComponent(tok)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chatId: grp, message: msg })
+        });
+        waStatus = r.ok
+          ? `WhatsApp notified (${settings.whatsappGroupId ? grp : (savedGreen.groupName || grp)})`
+          : "";
+      } catch {}
+    }
   }
 
-  res.status(201).json({ id: subId, ok: true, submittedAt, waStatus });
+  // Server-side Email (Nodemailer / SMTP) auto-notify
+  const savedSmtp = readSetting("smtp", {}) || {};
+  const smtpHost = savedSmtp.host || process.env.SMTP_HOST || "";
+  const smtpPort = Number(savedSmtp.port || process.env.SMTP_PORT || 587);
+  const smtpUser = savedSmtp.user || process.env.SMTP_USER || "";
+  const smtpPass = savedSmtp.pass || process.env.SMTP_PASS || "";
+  const notifyTo = String(settings.notifyEmail || savedSmtp.toEmail || process.env.SMTP_TO || smtpUser || "").trim();
+  let emailStatus = "";
+  if (smtpHost && smtpUser && smtpPass && notifyTo) {
+    try {
+      const transporter = nodemailer.createTransport({
+        host: smtpHost,
+        port: smtpPort,
+        secure: smtpPort === 465,
+        auth: { user: smtpUser, pass: smtpPass }
+      });
+      const escHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+      const textBody = `New Submission: ${form.title}\nSubmitted At: ${submittedAt}\n\n` + entries.map((e) => `• ${e.label}: ${e.value}`).join("\n");
+      const htmlBody = `<h2>New Submission: ${escHtml(form.title)}</h2><p style="color:#64748b;font-size:13px">Submitted at ${escHtml(submittedAt)}</p><table style="border-collapse:collapse;width:100%;max-width:560px;font-family:sans-serif;font-size:14px">${entries.map((e) => `<tr><th style="text-align:left;padding:8px 10px;border:1px solid #cbd5e1;background:#f1f5f9">${escHtml(e.label)}</th><td style="padding:8px 10px;border:1px solid #cbd5e1">${escHtml(e.value)}</td></tr>`).join("")}</table>`;
+      await transporter.sendMail({
+        from: `"Chennai Techs Form" <${smtpUser}>`,
+        to: notifyTo,
+        subject: `New Submission: ${form.title}`,
+        text: textBody,
+        html: htmlBody,
+        attachments: pdfBuffer ? [{ filename: pdfFileName, content: pdfBuffer, contentType: "application/pdf" }] : []
+      });
+      emailStatus = `Email notified (${notifyTo})`;
+      logAudit("public", `Email notification sent for "${form.title}" to ${notifyTo}`, "Submissions", clientIp(req));
+    } catch (err) {
+      emailStatus = `Email notification failed (${err.message || "SMTP error"})`;
+    }
+  }
+
+  res.status(201).json({ id: subId, ok: true, submittedAt, waStatus, emailStatus });
+});
+
+// ---------- DATABASE BACKUP & RESTORE (ADMIN ONLY) ----------
+const BACKUP_TABLES = ["users", "forms", "submissions", "workspace_labels", "workspace_teams", "settings", "audit_logs"];
+
+app.get("/api/admin/backup", requireAuth, requireRole("admin"), (req, res) => {
+  const tables = {};
+  const counts = {};
+  for (const t of BACKUP_TABLES) {
+    const rows = db.prepare(`SELECT * FROM ${t}`).all();
+    tables[t] = rows;
+    counts[t] = rows.length;
+  }
+  const exportedAt = new Date().toISOString();
+  const payload = {
+    format: "jforms-sqlite-backup",
+    version: 1,
+    exportedAt,
+    counts,
+    tables
+  };
+  logAudit(req.user.email, "Downloaded SQLite database backup", "Security", clientIp(req));
+  const fname = `jforms-backup-${exportedAt.slice(0, 10)}.json`;
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="${fname}"`);
+  res.send(JSON.stringify(payload, null, 2));
+});
+
+app.post("/api/admin/restore", requireAuth, requireRole("admin"), (req, res) => {
+  const body = req.body;
+  if (!body || body.format !== "jforms-sqlite-backup" || !body.tables || typeof body.tables !== "object") {
+    return res.status(400).json({ error: "Invalid backup file format. Expected a JForms SQLite backup JSON." });
+  }
+  const restored = {};
+  try {
+    db.exec("PRAGMA foreign_keys = OFF;");
+    db.exec("BEGIN TRANSACTION;");
+    for (const t of BACKUP_TABLES) {
+      if (!Array.isArray(body.tables[t])) continue;
+      const validCols = new Set(db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name));
+      db.exec(`DELETE FROM ${t};`);
+      const rows = body.tables[t];
+      for (const row of rows) {
+        if (!row || typeof row !== "object") continue;
+        const cols = Object.keys(row).filter((k) => validCols.has(k));
+        if (!cols.length) continue;
+        const placeholders = cols.map(() => "?").join(", ");
+        const stmt = db.prepare(`INSERT OR REPLACE INTO ${t} (${cols.join(", ")}) VALUES (${placeholders})`);
+        stmt.run(...cols.map((c) => row[c] === undefined ? null : row[c]));
+      }
+      restored[t] = rows.length;
+    }
+    db.exec("COMMIT;");
+    db.exec("PRAGMA foreign_keys = ON;");
+  } catch (err) {
+    try { db.exec("ROLLBACK;"); } catch {}
+    try { db.exec("PRAGMA foreign_keys = ON;"); } catch {}
+    return res.status(500).json({ error: `Restore failed (rolled back safely): ${err.message || err}` });
+  }
+  logAudit(req.user.email, "Restored SQLite database from backup", "Security", clientIp(req));
+  return res.json({ ok: true, restored });
 });
 
 // ---------- AUDIT HISTORY (IP stripped for non-Admin!) ----------
@@ -564,6 +729,23 @@ app.post("/api/history", requireAuth, (req, res) => {
   logAudit(req.user.email, String(action).slice(0, 300), String(category || "Account").slice(0, 60), clientIp(req));
   res.status(201).json({ ok: true });
 });
+
+// Seed initial default Admin from server/.env when database has no users yet
+(function seedInitialAdmin() {
+  const adminEmail = String(process.env.DEFAULT_ADMIN_EMAIL || "").trim().toLowerCase();
+  const adminPass = String(process.env.DEFAULT_ADMIN_PASSWORD || "");
+  if (!adminEmail || !adminPass) return;
+  const count = db.prepare(`SELECT COUNT(*) AS c FROM users`).get().c;
+  if (count > 0) return;
+  const adminName = String(process.env.DEFAULT_ADMIN_NAME || "Administrator").trim();
+  const adminWa = String(process.env.DEFAULT_ADMIN_WHATSAPP || "0000000000");
+  db.prepare(`
+    INSERT INTO users (id, name, email, whatsapp_masked, password_hash, role, status, mfa_json, created_at)
+    VALUES (?, ?, ?, ?, ?, 'admin', 'approved', '{}', ?)
+  `).run("usr_admin_seed", adminName, adminEmail, maskPhone(adminWa), hashPassword(adminPass), new Date().toISOString());
+  logAudit("system", `Seeded default Admin (${adminEmail})`, "Auth", "127.0.0.1");
+  console.log(`Seeded default Admin account: ${adminEmail}`);
+})();
 
 // Security: block direct access to backend files & dotfiles
 app.use((req, res, next) => {

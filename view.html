@@ -3,6 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0b1f52">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.json">
   <title>Published Form | Chennai Techs Form</title>
   <link rel="preload" href="assets/fonts/Circular-Book.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/Circular-Medium.woff2" as="font" type="font/woff2" crossorigin>
@@ -112,6 +117,48 @@
     .vf-submit:hover {
       background: linear-gradient(135deg, #0f3278 0%, #1d56d1 52%, #3b82f6 100%);
     }
+    .vf-actions {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .vf-save-draft {
+      height: 44px;
+      padding: 0 22px;
+      border-radius: 9px;
+      border: 1px solid var(--ee-border-strong);
+      background: var(--ee-canvas);
+      color: var(--ee-text);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .vf-save-draft:hover {
+      border-color: #3b82f6;
+      color: #60a5fa;
+    }
+    .vf-draft-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: var(--ee-text);
+      font-size: 12.5px;
+    }
+    .vf-draft-banner button {
+      border: 0;
+      background: transparent;
+      color: #ef4444;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
     .vf-footer {
       margin-top: 16px;
       text-align: center;
@@ -219,6 +266,66 @@
         ...f,
         _key: f.id ? `field_${String(f.id).replace(/[^a-zA-Z0-9_-]/g, "_")}_${idx}` : `f_${idx}`
       }));
+
+      const DRAFT_KEY = `jf_form_draft_${formId || "default"}`;
+
+      function readDraft() {
+        try { return JSON.parse(localStorage.getItem(DRAFT_KEY) || "null"); } catch { return null; }
+      }
+
+      function serializeFormValues(formEl) {
+        const values = {};
+        indexedFields.forEach((f) => {
+          if (["heading","divider","pagebreak","paragraph","submit"].includes(f.type)) return;
+          const els = Array.from(formEl.querySelectorAll(`[name="${f._key}"]`));
+          if (!els.length) return;
+          if (els[0].type === "checkbox") {
+            values[f._key] = els.filter((el) => el.checked).map((el) => el.value);
+          } else if (els[0].type === "radio") {
+            const checked = els.find((el) => el.checked);
+            values[f._key] = checked ? checked.value : "";
+          } else if (els[0].type === "file") {
+            return;
+          } else if (els.length > 1) {
+            values[f._key] = els.map((el) => el.value);
+          } else {
+            values[f._key] = els[0].value;
+          }
+        });
+        return values;
+      }
+
+      function applyDraftValues(formEl, values) {
+        if (!values) return;
+        indexedFields.forEach((f) => {
+          if (!(f._key in values)) return;
+          const val = values[f._key];
+          const els = Array.from(formEl.querySelectorAll(`[name="${f._key}"]`));
+          if (!els.length) return;
+          if (els[0].type === "checkbox" && Array.isArray(val)) {
+            els.forEach((el) => { el.checked = val.includes(el.value); });
+          } else if (els[0].type === "radio") {
+            els.forEach((el) => { el.checked = el.value === val; });
+          } else if (Array.isArray(val)) {
+            els.forEach((el, i) => { el.value = val[i] || ""; });
+          } else {
+            els[0].value = val || "";
+          }
+          if (f.type === "starrating" && val) {
+            const num = Number(String(val).split("/")[0].trim());
+            const grp = formEl.querySelector(`[data-star-for="${f._key}"]`);
+            if (grp) grp.querySelectorAll("span").forEach((s) => s.classList.toggle("is-on", Number(s.dataset.val) <= num));
+          }
+          if (f.type === "scalerating" && val) {
+            const grp = formEl.querySelector(`[data-scale-for="${f._key}"]`);
+            if (grp) grp.querySelectorAll("button").forEach((b) => {
+              const active = b.dataset.val === String(val);
+              b.style.background = active ? "#1d4ed8" : "var(--ee-canvas)";
+              b.style.color = active ? "#fff" : "var(--ee-text)";
+            });
+          }
+        });
+      }
 
       function renderForm() {
         const submitField = indexedFields.find((f) => f.type === "submit");
@@ -355,17 +462,65 @@
             `;
           }).join("");
 
+        const existingDraft = readDraft();
+        const draftBannerHtml = existingDraft && existingDraft.savedAt
+          ? `<div class="vf-draft-banner" id="vf-draft-banner">
+              <span>Saved draft restored (${esc(new Date(existingDraft.savedAt).toLocaleString())})</span>
+              <button type="button" id="vf-clear-draft">Clear Draft</button>
+            </div>`
+          : "";
+
         card.innerHTML = `
           <div class="vf-banner">
             <h1>${esc(title)}</h1>
             <p>${esc((form && form.description) || (storeAsset && storeAsset.description) || "Please complete the form below and submit.")}</p>
           </div>
           <form class="vf-body" id="vf-form">
+            ${draftBannerHtml}
             ${bodyHtml}
             <div id="vf-err" style="display:none;color:#ef4444;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);border-radius:8px;padding:8px 12px;font-size:13px"></div>
-            <button type="submit" class="vf-submit" id="vf-submit-btn">${esc(submitLabel)}</button>
+            <div id="vf-save-msg" style="display:none;color:#10b981;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.3);border-radius:8px;padding:8px 12px;font-size:13px"></div>
+            <div class="vf-actions">
+              <button type="submit" class="vf-submit" id="vf-submit-btn">${esc(submitLabel)}</button>
+              <button type="button" class="vf-save-draft" id="vf-save-draft-btn">Save Draft</button>
+            </div>
           </form>
         `;
+
+        const formEl = card.querySelector("#vf-form");
+        if (existingDraft && existingDraft.values) {
+          applyDraftValues(formEl, existingDraft.values);
+        }
+
+        const clearDraftBtn = card.querySelector("#vf-clear-draft");
+        if (clearDraftBtn) {
+          clearDraftBtn.onclick = () => {
+            try { localStorage.removeItem(DRAFT_KEY); } catch {}
+            renderForm();
+          };
+        }
+
+        const saveDraftBtn = card.querySelector("#vf-save-draft-btn");
+        if (saveDraftBtn) {
+          saveDraftBtn.onclick = () => {
+            const savedAt = new Date().toISOString();
+            const payload = { savedAt, values: serializeFormValues(formEl) };
+            try {
+              localStorage.setItem(DRAFT_KEY, JSON.stringify(payload));
+              const msgBox = document.getElementById("vf-save-msg");
+              if (msgBox) {
+                msgBox.textContent = `Draft saved at ${new Date(savedAt).toLocaleTimeString()} — you can come back later and submit.`;
+                msgBox.style.display = "block";
+              }
+            } catch {
+              const errBox = document.getElementById("vf-err");
+              if (errBox) {
+                errBox.textContent = "Could not save draft in browser storage.";
+                errBox.style.display = "block";
+              }
+            }
+          };
+        }
 
         card.querySelectorAll("[data-star-for]").forEach((grp) => {
           const hid = document.getElementById(grp.dataset.starFor);
@@ -426,12 +581,16 @@
               return;
             }
             savedToDb = true;
-            if (subData.waStatus) waStatus = subData.waStatus;
+            const statuses = [subData.waStatus, subData.emailStatus].filter(Boolean);
+            if (statuses.length) waStatus = statuses.join(" · ");
           } catch {
             if (errBox) { errBox.textContent = "Network error while saving submission. Please try again."; errBox.style.display = "block"; }
             if (subBtn) { subBtn.disabled = false; subBtn.textContent = submitLabel; }
             return;
           }
+
+          // Clear saved draft once submitted permanently
+          try { localStorage.removeItem(DRAFT_KEY); } catch {}
 
           // Also mirror locally if viewer is on the creator's browser
           let allSubs = {};
@@ -466,5 +625,6 @@
       renderForm();
     })();
   </script>
+  <script>if ("serviceWorker" in navigator) { navigator.serviceWorker.register("sw.js").catch(function () {}); }</script>
 </body>
 </html>

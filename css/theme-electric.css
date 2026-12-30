@@ -1077,6 +1077,20 @@ body.acc-body {
   background: var(--ee-surface) !important;
   border-color: var(--ee-border-strong) !important;
   color: var(--ee-text) !important;
+  min-height: 40px;
+  line-height: 1.4;
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+.acc-inline-select option,
+select option {
+  background: #0b1736;
+  color: #f8fafc;
+}
+html[data-theme="light"] .acc-inline-select option,
+html[data-theme="light"] select option {
+  background: #ffffff;
+  color: #0f172a;
 }
 
 /* Avatar Ring harmoniously matched to Boston Blue + Gray Chateau */

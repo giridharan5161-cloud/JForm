@@ -219,6 +219,7 @@
       if (outBtn) outBtn.onclick = () => {
         menu.classList.remove("is-open");
         if (Store.apiFetch) Store.apiFetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+        try { sessionStorage.removeItem("jf_auth_token"); } catch {}
         if (Store.clearAuth) Store.clearAuth();
         else Store.update({ user: null });
         showToast("Signed out of workspace");
@@ -1550,6 +1551,14 @@
 
       const email = backdrop.querySelector("#auth-email").value.trim().toLowerCase();
       const pw = backdrop.querySelector("#auth-pw").value;
+
+      const sha256Hex = async (txt) => {
+        if (window.crypto && window.crypto.subtle) {
+          const buf = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(txt));
+          return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+        }
+        return "";
+      };
 
       if (isSignup) {
         const name = backdrop.querySelector("#auth-name").value.trim();
