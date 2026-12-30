@@ -308,11 +308,11 @@
       required: false
     });
 
-    let allForms = {};
-    try { allForms = JSON.parse(localStorage.getItem(FORMS_KEY) || "{}"); } catch {}
-    allForms[asset.id] = {
+    const formPayload = {
       id: asset.id,
       title: cleanTitle,
+      type: "form",
+      description: asset.description || "Checklist form imported from Excel/CSV",
       fields: builderFields,
       theme: "navy",
       customCss: "",
@@ -325,9 +325,18 @@
         thankYou: "Checklist submitted successfully!"
       }
     };
+    let allForms = {};
+    try { allForms = JSON.parse(localStorage.getItem(FORMS_KEY) || "{}"); } catch {}
+    allForms[asset.id] = formPayload;
     try { localStorage.setItem(FORMS_KEY, JSON.stringify(allForms)); } catch {}
 
-    window.location.href = `builder.html?id=${encodeURIComponent(asset.id)}`;
+    const goBuilder = () => { window.location.href = `builder.html?id=${encodeURIComponent(asset.id)}`; };
+    if (window.JFStore && window.JFStore.getToken && window.JFStore.getToken()) {
+      window.JFStore.apiFetch("/api/forms", { method: "POST", body: JSON.stringify(formPayload) })
+        .finally(goBuilder);
+    } else {
+      goBuilder();
+    }
   }
 
   function openModal() {

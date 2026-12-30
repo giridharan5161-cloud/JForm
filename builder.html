@@ -13,6 +13,16 @@
   <link rel="stylesheet" href="css/builder.css">
   <link rel="stylesheet" href="css/theme-electric.css">
   <script src="js/theme.js"></script>
+  <script>
+    (function () {
+      var tok = "";
+      try { tok = localStorage.getItem("jf_auth_token_v1") || ""; } catch (e) {}
+      if (!tok) { window.location.replace("index.html"); return; }
+      fetch("/api/auth/me", { headers: { Authorization: "Bearer " + tok } })
+        .then(function (r) { if (!r.ok) { try { localStorage.removeItem("jf_auth_token_v1"); } catch (e) {} window.location.replace("index.html"); } })
+        .catch(function () { window.location.replace("index.html"); });
+    })();
+  </script>
   <style id="fb-custom-css-slot"></style>
 </head>
 <body class="fb-body">
@@ -46,6 +56,7 @@
       </div>
 
       <div class="fb-header-right">
+        <button type="button" class="btn-orange" id="fb-save-now-btn" style="height:34px;padding:0 14px;font-size:12.5px;font-weight:700;border-radius:8px">Save</button>
         <button type="button" class="theme-toggle-btn" data-theme-toggle aria-label="Toggle Light/Dark theme"></button>
         <button type="button" class="fb-pill-action" id="fb-collab-btn">
           <svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14"><path d="M15 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-9 2a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm9 0c-3.3 0-6 1.8-6 4v2h12v-2c0-2.2-2.7-4-6-4ZM6 16c-2.2 0-4 1.3-4 3v1h5v-2c0-.7.2-1.4.5-2H6Z"/></svg>

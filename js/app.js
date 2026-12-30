@@ -82,26 +82,50 @@
       el.innerHTML = ui.chevronDown;
     });
 
-    renderFilterPopover();
-    renderMegaMenus();
-    renderEmptyStateCards();
-    bindGlobalEvents();
-    bindSidebarResize();
-    bindEmptyEmblemClick();
-
-    // Sync hash navigation
-    applyHashRoute();
-    window.addEventListener("hashchange", applyHashRoute);
-
-    // Initial state render
-    Store.subscribe(renderAll);
-    renderAll(Store.get());
-
-    // Login Gate: hide workspace until user logs in
-    if (!Store.get().user) {
+    // Login Gate first so the login box always appears immediately without waiting for external scripts or workspace init
+    const token = Store.getToken ? Store.getToken() : "";
+    if (!token || !Store.get().user) {
+      if (Store.clearAuth) Store.clearAuth();
       applyAuthGate(false);
-    } else if (!Store.get().dontShowCreateModal) {
-      openCreateModal("form");
+    } else {
+      Store.apiFetch("/api/auth/me")
+        .then(async (res) => {
+          if (!res.ok) throw new Error("Session expired");
+          const data = await res.json();
+          if (!data || !data.user) throw new Error("Invalid session");
+          Store.update({ user: data.user });
+          applyAuthGate(true);
+          if (Store.syncFromServer) Store.syncFromServer();
+          if (!Store.get().dontShowCreateModal) {
+            openCreateModal("form");
+          }
+        })
+        .catch(() => {
+          if (Store.clearAuth) Store.clearAuth();
+          applyAuthGate(false);
+        });
+    }
+
+    try {
+      renderFilterPopover();
+      renderMegaMenus();
+      renderEmptyStateCards();
+      bindGlobalEvents();
+      bindSidebarResize();
+      bindEmptyEmblemClick();
+
+      // Sync hash navigation
+      applyHashRoute();
+      window.addEventListener("hashchange", applyHashRoute);
+
+      // Initial state render
+      Store.subscribe(renderAll);
+      renderAll(Store.get());
+    } catch (err) {
+      console.error("Workspace init error:", err);
+      if (!Store.getToken || !Store.getToken() || !Store.get().user) {
+        applyAuthGate(false);
+      }
     }
   }
 
@@ -158,7 +182,7 @@
     const rightSlot = document.getElementById("header-auth-slot");
     let accProfile = null;
     try { accProfile = JSON.parse(localStorage.getItem("jf_account_profile_v1") || "null"); } catch {}
-    const activeUser = state.user || (accProfile && accProfile.name !== "Guest User" ? { name: accProfile.name, email: accProfile.email } : null);
+    const activeUser = state.user || null;
 
     function openAccountQuickMenu(anchorEl) {
       let menu = document.getElementById("jf-account-quick-menu");
@@ -194,8 +218,10 @@
       const outBtn = menu.querySelector("#acct-menu-logout");
       if (outBtn) outBtn.onclick = () => {
         menu.classList.remove("is-open");
+        if (Store.apiFetch) Store.apiFetch("/api/auth/logout", { method: "POST" }).catch(() => {});
         try { sessionStorage.removeItem("jf_auth_token"); } catch {}
-        Store.update({ user: null });
+        if (Store.clearAuth) Store.clearAuth();
+        else Store.update({ user: null });
         showToast("Signed out of workspace");
         applyAuthGate(false);
       };
@@ -1073,8 +1099,8 @@
       }, 2100);
     };
 
-    // Create button (actually creates the asset in workspace!)
-    backdrop.querySelector("#tsm-create-btn").onclick = () => {
+    // Create button (actually creates the asset in workspace and persists to DB before redirecting!)
+    backdrop.querySelector("#tsm-create-btn").onclick = async () => {
       const prompt = textarea.value.trim() || p.placeholder || `New ${p.shortName}`;
       const title = deriveTitleFromPrompt(prompt, p);
       const labelId = Store.get().activeFolder.startsWith("lbl_") ? Store.get().activeFolder : null;
@@ -1089,6 +1115,7 @@
       });
       closeModal();
       showToast(`Created ${p.shortName}: "${created.title}"`);
+      if (created._savePromise) await created._savePromise;
       if (p.id === "form") {
         window.location.href = `builder.html?id=${encodeURIComponent(created.id)}`;
       } else {
@@ -1098,7 +1125,7 @@
 
     // Bottom 5 Option Cards
     backdrop.querySelectorAll(".tsm-option-card").forEach((card) => {
-      card.onclick = () => {
+      card.onclick = async () => {
         const oid = card.dataset.optId;
         if (oid === "scratch") {
           const created = Store.addAsset({
@@ -1108,6 +1135,7 @@
             fields: p.sampleFields
           });
           closeModal();
+          if (created._savePromise) await created._savePromise;
           if (p.id === "form") {
             window.location.href = `builder.html?id=${encodeURIComponent(created.id)}`;
           } else {
@@ -1507,6 +1535,7 @@
         </form>
       </div>
     `;
+    backdrop.style.display = "flex";
     backdrop.classList.add("is-open");
     const cb = backdrop.querySelector("#dlg-close");
     if (cb) cb.onclick = closeModal;
@@ -1517,6 +1546,7 @@
     backdrop.querySelector("#auth-form").onsubmit = async (e) => {
       e.preventDefault();
       const errEl = backdrop.querySelector("#auth-error");
+      const submitBtn = backdrop.querySelector("#auth-form button[type='submit']");
       errEl.style.display = "none";
 
       const email = backdrop.querySelector("#auth-email").value.trim().toLowerCase();
@@ -1546,131 +1576,77 @@
           return;
         }
 
-        // 1. Try real Node.js + SQLite backend first
-        let backendHandled = false;
-        let createdStatus = "pending";
-        let masked = maskPhone(whatsappRaw);
+        if (submitBtn) submitBtn.disabled = true;
         try {
-          const resp = await fetch("/api/auth/signup", {
+          const res = await fetch("/api/auth/signup", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ name, email, whatsapp: whatsappRaw, password: pw })
           });
-          if (resp.status !== 404 && resp.status !== 405) {
-            backendHandled = true;
-            const data = await resp.json().catch(() => ({}));
-            if (!resp.ok) {
-              errEl.textContent = data.error || "Registration failed.";
-              errEl.style.display = "block";
-              return;
-            }
-            createdStatus = data.status || "pending";
-            masked = data.whatsappMasked || masked;
-          }
-        } catch {}
-
-        // 2. Fallback only when no backend API exists (stores SHA-256 hash — NEVER plaintext)
-        if (!backendHandled) {
-          const users = loadRegisteredUsers();
-          if (users.some((u) => u.email === email)) {
-            errEl.textContent = "An account with this email is already registered.";
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            errEl.textContent = data.error || "Registration failed.";
             errEl.style.display = "block";
             return;
           }
-          const pwHash = await sha256Hex(pw);
-          createdStatus = users.length === 0 ? "approved" : "pending";
-          users.unshift({
-            id: "usr_" + Date.now(),
-            name,
-            email,
-            whatsappMasked: masked,
-            passwordHash: pwHash,
-            role: users.length === 0 ? "admin" : "user",
-            status: createdStatus,
-            createdAt: new Date().toLocaleString()
-          });
-          saveRegisteredUsers(users);
+          const masked = data.whatsappMasked || maskPhone(whatsappRaw);
+          backdrop.innerHTML = `
+            <div class="jf-dialog" style="max-width:440px" role="dialog" aria-modal="true">
+              <div class="jf-dialog-header">
+                <h3>Registration Submitted</h3>
+                <button type="button" class="modal-close-btn" style="position:static" id="dlg-close">${ui.close}</button>
+              </div>
+              <div class="jf-dialog-body" style="text-align:center;padding:24px 22px">
+                <div style="font-size:36px;margin-bottom:10px">${data.status === "approved" ? "✅" : "⏳"}</div>
+                <strong style="font-size:15.5px;display:block;margin-bottom:8px;color:var(--ee-text)">${data.status === "approved" ? "Admin Account Ready" : "Awaiting Administrator Approval"}</strong>
+                <p style="font-size:13px;color:var(--ee-text-secondary);margin:0 0 10px">
+                  Hi <strong>${esc(name)}</strong>, your registration for <strong>${esc(email)}</strong> (WhatsApp: <code>${esc(masked)}</code>) has been submitted.
+                </p>
+                <p style="font-size:12px;color:var(--ee-text-muted);margin:0 0 16px">${data.status === "approved" ? "You can log in now." : "You can start using the workspace once an Administrator approves your account in <strong>Account → Users &amp; Roles</strong>."}</p>
+                <button type="button" class="btn-navy" id="dlg-ok" style="height:38px;padding:0 22px;border-radius:8px;font-weight:600">Back to Login</button>
+              </div>
+            </div>
+          `;
+          backdrop.querySelector("#dlg-close").onclick = () => openAuthModal("login", isLocked);
+          backdrop.querySelector("#dlg-ok").onclick = () => openAuthModal("login", isLocked);
+          showToast(data.status === "approved" ? "Account created! Please log in." : "Registration sent for Admin approval");
+        } catch {
+          errEl.textContent = "Unable to reach authentication server. Please try again.";
+          errEl.style.display = "block";
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
         }
-
-        const isFirstAdmin = createdStatus === "approved";
-        backdrop.innerHTML = `
-          <div class="jf-dialog" style="max-width:440px" role="dialog" aria-modal="true">
-            <div class="jf-dialog-header">
-              <h3>${isFirstAdmin ? "Admin Account Created" : "Registration Submitted"}</h3>
-              <button type="button" class="modal-close-btn" style="position:static" id="dlg-close">${ui.close}</button>
-            </div>
-            <div class="jf-dialog-body" style="text-align:center;padding:24px 22px">
-              <div style="font-size:36px;margin-bottom:10px">${isFirstAdmin ? "✅" : "⏳"}</div>
-              <strong style="font-size:15.5px;display:block;margin-bottom:8px;color:var(--ee-text)">${isFirstAdmin ? "Ready to Log In as Administrator" : "Awaiting Administrator Approval"}</strong>
-              <p style="font-size:13px;color:var(--ee-text-secondary);margin:0 0 10px">
-                Hi <strong>${esc(name)}</strong>, your registration for <strong>${esc(email)}</strong> (WhatsApp: <code>${esc(masked)}</code>) is saved${backendHandled ? " in SQLite" : ""}.
-              </p>
-              <button type="button" class="btn-navy" id="dlg-ok" style="height:38px;padding:0 22px;border-radius:8px;font-weight:600">Go to Log In</button>
-            </div>
-          </div>
-        `;
-        backdrop.querySelector("#dlg-close").onclick = () => openAuthModal("login", isLocked);
-        backdrop.querySelector("#dlg-ok").onclick = () => openAuthModal("login", isLocked);
-        showToast(isFirstAdmin ? "First Admin account created!" : "Registration sent for Admin approval");
         return;
       }
 
-      // ---------- STRICT LOGIN (Real SQLite API first, strict hash check fallback) ----------
-      let found = null;
-      let backendHandled = false;
+      // Server-side authentication check against SQLite (/api/auth/login)
+      if (submitBtn) submitBtn.disabled = true;
+      let authData = null;
       try {
-        const resp = await fetch("/api/auth/login", {
+        const res = await fetch("/api/auth/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ email, password: pw })
         });
-        if (resp.status !== 404 && resp.status !== 405) {
-          backendHandled = true;
-          const data = await resp.json().catch(() => ({}));
-          if (!resp.ok) {
-            errEl.textContent = data.error || "Invalid email or password.";
-            errEl.style.display = "block";
-            return;
-          }
-          if (data.token) {
-            try { sessionStorage.setItem("jf_auth_token", data.token); } catch {}
-          }
-          found = data.user;
-        }
-      } catch {}
-
-      if (!backendHandled) {
-        const users = loadRegisteredUsers();
-        found = users.find((u) => u.email === email);
-        if (!found) {
-          errEl.textContent = "Invalid email or password. Account not found.";
+        authData = await res.json().catch(() => ({}));
+        if (!res.ok || !authData.token || !authData.user) {
+          errEl.textContent = authData.error || "Invalid email or password.";
           errEl.style.display = "block";
           return;
         }
-        const pwHash = await sha256Hex(pw);
-        if (!found.passwordHash || found.passwordHash !== pwHash) {
-          errEl.textContent = "Invalid email or password.";
-          errEl.style.display = "block";
-          return;
-        }
-        if (found.status === "pending") {
-          errEl.textContent = "Your account is still awaiting Administrator approval.";
-          errEl.style.display = "block";
-          return;
-        }
-        if (found.status === "inactive") {
-          errEl.textContent = "Your account is currently inactive. Contact an Administrator.";
-          errEl.style.display = "block";
-          return;
-        }
-        if (found.status === "rejected") {
-          errEl.textContent = "Your registration was declined by the Administrator.";
-          errEl.style.display = "block";
-          return;
-        }
+      } catch {
+        errEl.textContent = "Unable to reach authentication server. Please try again.";
+        errEl.style.display = "block";
+        return;
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
       }
 
-      const name = (found && found.name) || email.split("@")[0];
+      const authedUser = authData.user;
+      const authToken = authData.token;
+      const name = authedUser.name || email.split("@")[0];
+      const users = loadRegisteredUsers();
+      const found = users.find((u) => u.email === email);
       const globalMfa = (() => {
         try { return (JSON.parse(localStorage.getItem("jf_account_profile_v1") || "{}")).mfa || {}; } catch { return {}; }
       })();
@@ -1718,16 +1694,19 @@
               </form>
             </div>
           `;
+          backdrop.style.display = "flex";
           backdrop.classList.add("is-open");
           backdrop.querySelectorAll("[data-mfa-pick]").forEach((b) => {
             b.onclick = () => {
               picked = b.dataset.mfaPick;
-              expectedDemoCode = ""; // clear stale OTP when switching MFA method
+              expectedDemoCode = "";
               renderMfaStep();
             };
           });
           const finishLogin = (viaLabel) => {
-            Store.update({ user: { name, email, whatsappMasked: found ? found.whatsappMasked : "" } });
+            Store.setToken(authToken);
+            Store.update({ user: authedUser });
+            if (Store.syncFromServer) Store.syncFromServer();
             closeModal();
             applyAuthGate(true);
             showToast(`MFA verified via ${viaLabel} — Welcome, ${name}!`);
@@ -1761,7 +1740,9 @@
         return;
       }
 
-      Store.update({ user: { name, email, whatsappMasked: found ? found.whatsappMasked : "" } });
+      Store.setToken(authToken);
+      Store.update({ user: authedUser });
+      if (Store.syncFromServer) Store.syncFromServer();
       closeModal();
       applyAuthGate(true);
       showToast(`Welcome, ${name}!`);
@@ -1774,48 +1755,65 @@
     const prod = findProduct(asset.type);
     const backdrop = document.getElementById("modal-backdrop");
     const labels = Store.get().labels;
+    const rawFields = Array.isArray(asset.fields) && asset.fields.length ? asset.fields : ["Full Name", "Email Address"];
+    const editableFields = rawFields
+      .map((f, idx) => (typeof f === "string"
+        ? { id: `pf_${idx}`, type: /email/i.test(f) ? "email" : "shorttext", label: f }
+        : { id: f.id || `pf_${idx}`, type: f.type || "shorttext", label: f.label || f.type || "Field", options: f.options || [] }))
+      .filter((f) => !["heading", "divider", "pagebreak", "paragraph", "submit"].includes(f.type));
 
     backdrop.innerHTML = `
       <div class="jf-dialog jf-dialog--wide" role="dialog" aria-modal="true">
         <div class="jf-dialog-header">
           <div style="display:flex;align-items:center;gap:12px">
             <span class="asset-type-icon" style="background:${prod.color};width:34px;height:34px">${prodSvgs[asset.type] || prodSvgs.form}</span>
-            <input id="preview-title-input" value="${esc(asset.title)}" style="font-size:18px;font-weight:700;color:var(--jfv-navy-700);border:1px solid transparent;border-radius:6px;padding:3px 6px;outline:none" title="Click to rename">
+            <input id="preview-title-input" value="${esc(asset.title)}" style="font-size:18px;font-weight:700;color:var(--ee-text);background:transparent;border:1px solid var(--ee-border);border-radius:6px;padding:3px 8px;outline:none" title="Click to rename">
           </div>
           <button type="button" class="modal-close-btn" style="position:static" id="dlg-close">${ui.close}</button>
         </div>
         <div class="jf-dialog-body">
-          <p style="margin:0 0 14px;color:var(--jfv-navy-400);font-size:13.5px">${esc(asset.description || "Interactive preview — submit a test response to see submission counts update live in your workspace.")}</p>
+          <p style="margin:0 0 14px;color:var(--ee-text-secondary);font-size:13.5px">${esc(asset.description || "Submit a response below — every response is saved permanently to the database.")}</p>
           ${labels.length ? `
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px">
-              <span style="font-size:12px;font-weight:600;color:var(--jfv-navy-300)">LABELS:</span>
+              <span style="font-size:12px;font-weight:600;color:var(--ee-text-muted)">LABELS:</span>
               ${labels.map((l) => {
                 const active = (asset.labelIds || []).includes(l.id);
                 return `<button type="button" class="asset-label-tag" data-toggle-lbl="${l.id}" style="cursor:pointer;${active ? `background:${l.color};color:#fff;border-color:${l.color}` : ""}">${esc(l.name)}</button>`;
               }).join("")}
             </div>` : ""}
           <form class="asset-preview-sheet" id="preview-submit-form">
-            ${(asset.fields || ["Full Name", "Email Address"]).map((f) => `
+            ${editableFields.map((f, idx) => `
               <div class="preview-field">
-                <label>${esc(f)}</label>
-                <input type="text" placeholder="Enter ${esc(f.toLowerCase())}">
+                <label>${esc(f.label)}</label>
+                ${f.type === "longtext"
+                  ? `<textarea name="pf_${idx}" rows="3" placeholder="Enter ${esc(f.label.toLowerCase())}"></textarea>`
+                  : f.type === "dropdown" && f.options.length
+                    ? `<select name="pf_${idx}"><option value="">Select…</option>${f.options.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("")}</select>`
+                    : `<input name="pf_${idx}" type="${f.type === "email" ? "email" : f.type === "number" ? "number" : f.type === "datepicker" ? "date" : "text"}" placeholder="Enter ${esc(f.label.toLowerCase())}">`}
               </div>`).join("")}
-            <button type="submit" class="btn-orange" style="margin-top:8px">Submit Test Response</button>
+            <button type="submit" class="btn-orange" style="margin-top:8px">Submit &amp; Save Response</button>
           </form>
+          <div id="preview-submissions-box" style="margin-top:16px">
+            <div style="font-size:12.5px;font-weight:700;color:var(--ee-text-secondary);margin-bottom:8px">Saved Database Submissions</div>
+            <div id="preview-submissions-list" style="font-size:12.5px;color:var(--ee-text-muted)">Loading saved submissions…</div>
+          </div>
         </div>
         <div class="jf-dialog-footer">
-          <span style="margin-right:auto;font-size:12.5px;color:var(--jfv-navy-300)">${asset.submissions} total submissions</span>
+          <span style="margin-right:auto;font-size:12.5px;color:var(--ee-text-muted)">${asset.submissions} total submissions</span>
+          <a href="view.html?id=${encodeURIComponent(asset.id)}" target="_blank" rel="noopener noreferrer" class="btn-outline" style="text-decoration:none;display:inline-flex;align-items:center">Open Public Form</a>
+          <a href="builder.html?id=${encodeURIComponent(asset.id)}" class="btn-outline" style="text-decoration:none;display:inline-flex;align-items:center">Edit in Builder</a>
           <button type="button" class="btn-outline" id="btn-save-title">Save Name</button>
           <button type="button" class="btn-navy" id="btn-done-preview">Done</button>
         </div>
       </div>
     `;
+    backdrop.style.display = "flex";
     backdrop.classList.add("is-open");
     backdrop.querySelector("#dlg-close").onclick = closeModal;
     backdrop.querySelector("#btn-done-preview").onclick = closeModal;
     backdrop.querySelector("#btn-save-title").onclick = () => {
       const val = backdrop.querySelector("#preview-title-input").value.trim();
-      if (val) { Store.updateAsset(asset.id, { title: val }); showToast("Asset renamed"); }
+      if (val) { Store.updateAsset(asset.id, { title: val }); showToast("Renamed & saved to database"); }
     };
     backdrop.querySelectorAll("[data-toggle-lbl]").forEach((btn) => {
       btn.onclick = () => {
@@ -1827,17 +1825,53 @@
         openAssetPreviewModal(asset.id);
       };
     });
-    backdrop.querySelector("#preview-submit-form").onsubmit = (e) => {
+
+    // Load saved submissions from SQLite
+    Store.apiFetch(`/api/forms/${encodeURIComponent(asset.id)}/submissions`)
+      .then((r) => (r.ok ? r.json() : []))
+      .then((rows) => {
+        const listEl = backdrop.querySelector("#preview-submissions-list");
+        if (!listEl) return;
+        if (!Array.isArray(rows) || !rows.length) {
+          listEl.textContent = "No submissions recorded yet.";
+          return;
+        }
+        listEl.innerHTML = rows.slice(0, 10).map((s) => `
+          <div style="border:1px solid var(--ee-border);border-radius:8px;padding:8px 10px;margin-bottom:6px;background:var(--ee-canvas)">
+            <div style="font-size:11px;color:var(--ee-text-muted);margin-bottom:4px">${esc(new Date(s.submittedAt).toLocaleString())}</div>
+            ${(s.entries || []).map((en) => `<div><strong>${esc(en.label)}:</strong> ${esc(en.value)}</div>`).join("") || "<em>(empty)</em>"}
+          </div>
+        `).join("");
+      })
+      .catch(() => {});
+
+    backdrop.querySelector("#preview-submit-form").onsubmit = async (e) => {
       e.preventDefault();
-      Store.updateAsset(asset.id, { submissions: (asset.submissions || 0) + 1 });
-      showToast("Test submission recorded!");
-      openAssetPreviewModal(asset.id);
+      const fd = new FormData(e.currentTarget);
+      const entries = editableFields
+        .map((f, idx) => ({ label: f.label, value: String(fd.get(`pf_${idx}`) || "").trim() }))
+        .filter((x) => x.value);
+      try {
+        const res = await fetch(`/api/public/forms/${encodeURIComponent(asset.id)}/submit`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ entries })
+        });
+        if (!res.ok) { showToast("Failed to save response"); return; }
+        await Store.syncFromServer();
+        showToast("Response saved permanently to database!");
+        openAssetPreviewModal(asset.id);
+      } catch {
+        showToast("Network error while saving response");
+      }
     };
   }
 
   function closeModal() {
     if (!Store.get().user) return;
-    document.getElementById("modal-backdrop").classList.remove("is-open");
+    const mb = document.getElementById("modal-backdrop");
+    mb.classList.remove("is-open");
+    mb.style.display = "";
   }
 
   /* ------------------------------------------------------------------------
@@ -2050,5 +2084,9 @@
     });
   }
 
-  document.addEventListener("DOMContentLoaded", initShell);
+  if (document.getElementById("modal-backdrop")) {
+    initShell();
+  } else {
+    document.addEventListener("DOMContentLoaded", initShell);
+  }
 })();

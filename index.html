@@ -20,7 +20,8 @@
   <script>
     try {
       var s = JSON.parse(localStorage.getItem("jf_workspace_replica_v1") || "{}");
-      if (!s.user) document.documentElement.classList.add("auth-locked");
+      var tok = localStorage.getItem("jf_auth_token_v1");
+      if (!s.user || !tok) document.documentElement.classList.add("auth-locked");
     } catch (e) {
       document.documentElement.classList.add("auth-locked");
     }
@@ -32,7 +33,13 @@
       visibility: hidden !important;
     }
     html.auth-locked body {
-      background: var(--ee-acc-outer-bg) !important;
+      background: var(--ee-acc-outer-bg, #050c1e) !important;
+    }
+    html.auth-locked #modal-backdrop.is-open {
+      display: flex !important;
+      visibility: visible !important;
+      opacity: 1 !important;
+      z-index: 9999 !important;
     }
   </style>
 </head>
@@ -231,7 +238,7 @@
   <!-- ==================== TOASTS ==================== -->
   <div class="toast-container" id="toast-container" aria-live="polite"></div>
 
-  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" async crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="js/icons.js"></script>
   <script src="js/data.js"></script>
   <script src="js/store.js"></script>

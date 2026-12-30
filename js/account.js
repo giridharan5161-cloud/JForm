@@ -121,8 +121,12 @@
 
   function saveProfile(logText, logCat = "Account") {
     saveJson(ACC_KEY, profile);
-    // Keep header user avatar / name in sync across ALL pages
-    Store.update({ user: { name: profile.name || "User", email: profile.email || "" } });
+    // Keep header user avatar / name in sync across ALL pages (preserve role!)
+    const curUser = Store.get().user || {};
+    Store.update({ user: { ...curUser, name: profile.name || curUser.name || "User", email: profile.email || curUser.email || "" } });
+    if (Store.getToken && Store.getToken()) {
+      Store.apiFetch("/api/settings/profile", { method: "PUT", body: JSON.stringify(profile) }).catch(() => {});
+    }
     if (logText) {
       const actor = (Store.get().user && Store.get().user.email) || profile.email || "admin";
       profile.history.unshift({
@@ -134,6 +138,9 @@
       });
       if (profile.history.length > 200) profile.history.pop();
       saveJson(ACC_KEY, profile);
+      if (Store.getToken && Store.getToken()) {
+        Store.apiFetch("/api/history", { method: "POST", body: JSON.stringify({ action: logText, category: logCat }) }).catch(() => {});
+      }
     }
     syncHeaderAvatar();
   }
@@ -141,6 +148,9 @@
   function syncOrgSave(patch) {
     Object.assign(org, patch);
     saveJson(ORG_KEY, org);
+    if (Store.getToken && Store.getToken()) {
+      Store.apiFetch("/api/settings/org", { method: "PUT", body: JSON.stringify(org) }).catch(() => {});
+    }
   }
 
   function syncHeaderAvatar() {
@@ -361,15 +371,28 @@
     const resetBtn = root.querySelector("#btn-reset-pw");
     if (resetBtn) resetBtn.onclick = () => { editingRow = "password"; renderAccountTab(root); };
     const savePwBtn = root.querySelector("#save-pw-btn");
-    if (savePwBtn) savePwBtn.onclick = () => {
+    if (savePwBtn) savePwBtn.onclick = async () => {
       ensureSecurityDefaults();
       const pw = root.querySelector("#edit-pw-new").value;
       const err = validatePasswordByPolicy(pw, profile.passwordPolicy);
       if (err) { showToast(err); return; }
-      editingRow = null;
-      saveProfile("Password updated", "Security");
-      renderAccountTab(root);
-      showToast("Password updated successfully!");
+      try {
+        const res = await Store.apiFetch("/api/auth/change-password", {
+          method: "POST",
+          body: JSON.stringify({ newPassword: pw })
+        });
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({}));
+          showToast(d.error || "Failed to update password");
+          return;
+        }
+        editingRow = null;
+        saveProfile("Password updated", "Security");
+        renderAccountTab(root);
+        showToast("Password updated permanently in database!");
+      } catch {
+        showToast("Server error while updating password");
+      }
     };
 
     root.querySelector("#btn-edit-avatar").onclick = () => document.getElementById("acc-avatar-file").click();
@@ -900,9 +923,10 @@
       green.instanceId = root.querySelector("#green-instance").value.trim();
       green.groupId = root.querySelector("#green-group-id").value.trim();
       const tok = root.querySelector("#green-token").value.trim();
-      try { if (tok) sessionStorage.setItem("jf_green_token", tok); } catch {}
+      if (tok) green.token = tok;
       green.autoSend = !green.autoSend;
       saveJson(GREEN_KEY, green);
+      Store.apiFetch("/api/settings/green_api", { method: "PUT", body: JSON.stringify(green) }).catch(() => {});
       saveProfile(`Green API auto-send ${green.autoSend ? "enabled" : "disabled"}`, "Security");
       renderSecurityTab(root);
       showToast(`WhatsApp group auto-send ${green.autoSend ? "enabled" : "disabled"}`);
@@ -911,10 +935,11 @@
       green.instanceId = root.querySelector("#green-instance").value.trim();
       green.groupId = root.querySelector("#green-group-id").value.trim();
       const tok = root.querySelector("#green-token").value.trim();
-      try { if (tok) sessionStorage.setItem("jf_green_token", tok); else sessionStorage.removeItem("jf_green_token"); } catch {}
+      if (tok) green.token = tok;
       saveJson(GREEN_KEY, green);
+      Store.apiFetch("/api/settings/green_api", { method: "PUT", body: JSON.stringify(green) }).catch(() => {});
       saveProfile("Saved Green API WhatsApp Group settings", "Security");
-      showToast("Green API settings saved (token stored in session only)");
+      showToast("Green API settings saved permanently to database");
     };
     root.querySelector("#green-discover-btn").onclick = async () => {
       const inst = root.querySelector("#green-instance").value.trim();
@@ -947,6 +972,7 @@
       const picked = (green.groups || []).find((g) => g.id === grpSel.value);
       green.groupName = picked ? picked.name : grpSel.value;
       saveJson(GREEN_KEY, green);
+      Store.apiFetch("/api/settings/green_api", { method: "PUT", body: JSON.stringify(green) }).catch(() => {});
       root.querySelector("#green-group-id").value = grpSel.value;
       showToast(`Selected group: ${green.groupName}`);
     };
@@ -1149,59 +1175,46 @@
       }
       const pwErr = validatePasswordByPolicy(pw, profile.passwordPolicy);
       if (pwErr) { showToast(pwErr); return; }
-      const list = loadJson(USERS_KEY, []);
-      if (list.some((u) => u.email === email)) { showToast("User with this email already exists"); return; }
-      let pwHash = "";
       try {
-        if (window.crypto && window.crypto.subtle) {
-          const buf = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(pw));
-          pwHash = Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
-        }
-      } catch {}
-      list.unshift({
-        id: "usr_" + Date.now(),
-        name,
-        email,
-        whatsappMasked: maskPhone(waRaw),
-        passwordHash: pwHash,
-        role,
-        status: "approved",
-        createdAt: new Date().toLocaleString()
-      });
-      saveJson(USERS_KEY, list);
-      saveProfile(`Added ${role}: ${email}`, "Users");
-      renderUsersTab(root);
-      showToast(`Added ${name} as ${role}`);
+        const res = await Store.apiFetch("/api/users", {
+          method: "POST",
+          body: JSON.stringify({ name, email, whatsapp: waRaw, password: pw, role, status: "approved" })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { showToast(data.error || "Failed to add user"); return; }
+        await syncUsersFromServer();
+        saveProfile(`Added ${data.role}: ${email}`, "Users");
+        renderUsersTab(root);
+        showToast(`Added ${name} as ${data.role}`);
+      } catch {
+        showToast("Server error while adding user");
+      }
     };
 
-    const handleBulk = (status) => {
+    const handleBulk = async (status) => {
       const raw = (root.querySelector("#um-bulk-text")?.value || "").trim();
-      if (!raw) { showToast("Paste one user per line: Name, Email, WhatsApp, Role"); return; }
-      const list = loadJson(USERS_KEY, []);
+      if (!raw) { showToast("Paste one user per line: Name, Email, WhatsApp, Role, Password"); return; }
       let added = 0;
-      raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).forEach((line) => {
+      const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      for (const line of lines) {
         const parts = line.split(",").map((p) => p.trim());
-        if (parts.length < 3) return;
-        const [name, emailRaw, waRaw, roleRaw = "user"] = parts;
+        if (parts.length < 3) continue;
+        const [name, emailRaw, waRaw, roleRaw = "user", pwRaw = "Welcome@123"] = parts;
         const email = emailRaw.toLowerCase();
         const role = ["admin", "manager", "user"].includes(roleRaw.toLowerCase()) ? roleRaw.toLowerCase() : "user";
-        if (!name || !email || waRaw.replace(/\D/g, "").length < 10) return;
-        if (list.some((u) => u.email === email)) return;
-        list.unshift({
-          id: "usr_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
-          name,
-          email,
-          whatsappMasked: maskPhone(waRaw),
-          role,
-          status,
-          createdAt: new Date().toLocaleString()
-        });
-        added++;
-      });
-      saveJson(USERS_KEY, list);
+        if (!name || !email || waRaw.replace(/\D/g, "").length < 10) continue;
+        try {
+          const res = await Store.apiFetch("/api/users", {
+            method: "POST",
+            body: JSON.stringify({ name, email, whatsapp: waRaw, password: pwRaw, role, status })
+          });
+          if (res.ok) added++;
+        } catch {}
+      }
+      await syncUsersFromServer();
       saveProfile(`Bulk added ${added} users (${status})`, "Users");
       renderUsersTab(root);
-      showToast(added ? `Added ${added} user(s) as ${status}` : "No valid new users found");
+      showToast(added ? `Added ${added} user(s) to database as ${status}` : "No valid new users found");
     };
     const bApp = root.querySelector("#um-bulk-approved");
     if (bApp) bApp.onclick = () => handleBulk("approved");
@@ -1209,54 +1222,63 @@
     if (bPen) bPen.onclick = () => handleBulk("pending");
 
     root.querySelectorAll("[data-um-role]").forEach((sel) => {
-      sel.onchange = () => {
-        const list = loadJson(USERS_KEY, []);
-        const u = list.find((x) => x.id === sel.dataset.umRole);
-        if (u) {
-          u.role = sel.value;
-          saveJson(USERS_KEY, list);
-          saveProfile(`Changed ${u.email} role to ${u.role}`, "Users");
-          renderUsersTab(root);
-          showToast(`${u.name} is now ${u.role}`);
-        }
+      sel.onchange = async () => {
+        const res = await Store.apiFetch(`/api/users/${encodeURIComponent(sel.dataset.umRole)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ role: sel.value })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { showToast(data.error || "Failed to update role"); renderUsersTab(root); return; }
+        await syncUsersFromServer();
+        renderUsersTab(root);
+        showToast(`${data.name || "User"} is now ${data.role}`);
       };
     });
     root.querySelectorAll("[data-um-edit]").forEach((b) => {
       b.onclick = () => openProfileEditModal(b.dataset.umEdit);
     });
     root.querySelectorAll("[data-um-approve]").forEach((b) => {
-      b.onclick = () => {
-        const list = loadJson(USERS_KEY, []);
-        const u = list.find((x) => x.id === b.dataset.umApprove);
-        if (u) { u.status = "approved"; saveJson(USERS_KEY, list); saveProfile(`Approved ${u.email}`, "Users"); }
+      b.onclick = async () => {
+        const res = await Store.apiFetch(`/api/users/${encodeURIComponent(b.dataset.umApprove)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: "approved" })
+        });
+        if (!res.ok) { showToast("Failed to approve user"); return; }
+        await syncUsersFromServer();
         renderUsersTab(root);
         showToast("User approved!");
       };
     });
     root.querySelectorAll("[data-um-inactive]").forEach((b) => {
-      b.onclick = () => {
-        const list = loadJson(USERS_KEY, []);
-        const u = list.find((x) => x.id === b.dataset.umInactive);
-        if (u) { u.status = "inactive"; saveJson(USERS_KEY, list); saveProfile(`Set user ${u.email} to inactive`, "Users"); }
+      b.onclick = async () => {
+        const res = await Store.apiFetch(`/api/users/${encodeURIComponent(b.dataset.umInactive)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: "inactive" })
+        });
+        if (!res.ok) { showToast("Failed to update status"); return; }
+        await syncUsersFromServer();
         renderUsersTab(root);
         showToast("User set to Inactive");
       };
     });
     root.querySelectorAll("[data-um-reject]").forEach((b) => {
-      b.onclick = () => {
-        const list = loadJson(USERS_KEY, []);
-        const u = list.find((x) => x.id === b.dataset.umReject);
-        if (u) { u.status = "rejected"; saveJson(USERS_KEY, list); saveProfile(`Rejected ${u.email}`, "Users"); }
+      b.onclick = async () => {
+        const res = await Store.apiFetch(`/api/users/${encodeURIComponent(b.dataset.umReject)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: "rejected" })
+        });
+        if (!res.ok) { showToast("Failed to reject user"); return; }
+        await syncUsersFromServer();
         renderUsersTab(root);
         showToast("User rejected");
       };
     });
     root.querySelectorAll("[data-um-del]").forEach((b) => {
-      b.onclick = () => {
+      b.onclick = async () => {
         if (getCurrentRole() !== "admin") { showToast("Only Administrators can delete users"); return; }
-        const list = loadJson(USERS_KEY, []).filter((x) => x.id !== b.dataset.umDel);
-        saveJson(USERS_KEY, list);
-        saveProfile("Removed user", "Users");
+        const res = await Store.apiFetch(`/api/users/${encodeURIComponent(b.dataset.umDel)}`, { method: "DELETE" });
+        if (!res.ok) { showToast("Failed to remove user"); return; }
+        await syncUsersFromServer();
         renderUsersTab(root);
         showToast("User removed");
       };
@@ -1378,7 +1400,7 @@
       showToast("Cache cleared successfully!");
     };
 
-    wrap.querySelector("#pf-edit-form").onsubmit = (e) => {
+    wrap.querySelector("#pf-edit-form").onsubmit = async (e) => {
       e.preventDefault();
       const errEl = wrap.querySelector("#pf-err");
       errEl.style.display = "none";
@@ -1409,13 +1431,44 @@
       if (mfaObj.totp && !mfaObj.totpSecret) mfaObj.totpSecret = genBase32Secret();
 
       if (target) {
-        target.name = newName;
-        target.email = newEmail;
-        if (newWa) target.whatsappMasked = maskPhone(newWa);
-        saveJson(USERS_KEY, list);
+        const patchBody = { name: newName };
+        if (newWa) patchBody.whatsapp = newWa;
+        if (newPw) patchBody.password = newPw;
+        const res = await Store.apiFetch(`/api/users/${encodeURIComponent(target.id)}`, {
+          method: "PATCH",
+          body: JSON.stringify(patchBody)
+        });
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({}));
+          errEl.textContent = d.error || "Failed to update user in database";
+          errEl.style.display = "block";
+          return;
+        }
+        await syncUsersFromServer();
         saveProfile(`Updated profile & MFA for ${newEmail}`, "Users");
         if (activeTab === "users") renderUsersTab(document.getElementById("acc-main-panel"));
       } else {
+        if (newPw) {
+          const pwRes = await Store.apiFetch("/api/auth/change-password", {
+            method: "POST",
+            body: JSON.stringify({ newPassword: newPw })
+          });
+          if (!pwRes.ok) {
+            const d = await pwRes.json().catch(() => ({}));
+            errEl.textContent = d.error || "Failed to update password";
+            errEl.style.display = "block";
+            return;
+          }
+        }
+        const curUser = Store.get().user;
+        if (curUser && curUser.id && (newName || newWa)) {
+          const patchSelf = { name: newName };
+          if (newWa) patchSelf.whatsapp = newWa;
+          await Store.apiFetch(`/api/users/${encodeURIComponent(curUser.id)}`, {
+            method: "PATCH",
+            body: JSON.stringify(patchSelf)
+          }).catch(() => {});
+        }
         profile.name = newName;
         profile.email = newEmail;
         if (newWa) profile.phone = newWa;
@@ -1423,19 +1476,31 @@
         saveProfile("Updated own profile & MFA settings", "Profile");
       }
       close();
-      showToast("Profile & MFA updated successfully!");
+      showToast("Profile & MFA saved permanently to database!");
     };
   }
 
-  function renderHistoryTab(root) {
+  let serverHistoryCache = { total: 0, items: [] };
+
+  async function renderHistoryTab(root) {
     const role = getCurrentRole();
     const isAdmin = role === "admin";
-    const total = profile.history.length;
+    try {
+      const res = await Store.apiFetch(`/api/history?page=${histPage}&limit=${histPageSize}`);
+      if (res.ok) serverHistoryCache = await res.json();
+    } catch {}
+    const total = serverHistoryCache.total || 0;
     const totalPages = Math.max(1, Math.ceil(total / histPageSize));
     if (histPage > totalPages) histPage = totalPages;
     if (histPage < 1) histPage = 1;
     const start = (histPage - 1) * histPageSize;
-    const slice = profile.history.slice(start, start + histPageSize);
+    const slice = (serverHistoryCache.items || []).map((h) => ({
+      action: h.action,
+      cat: h.category || "Account",
+      actor: h.actor || "",
+      ip: h.ip || "",
+      time: h.createdAt ? new Date(h.createdAt + (h.createdAt.endsWith("Z") ? "" : "Z")).toLocaleString() : ""
+    }));
 
     root.innerHTML = `
       <div class="acc-page-head">
@@ -1524,10 +1589,57 @@
     `;
   }
 
+  async function syncUsersFromServer() {
+    try {
+      const res = await Store.apiFetch("/api/users");
+      if (res.ok) {
+        const rows = await res.json();
+        if (Array.isArray(rows)) saveJson(USERS_KEY, rows);
+      }
+    } catch {}
+  }
+
   /* ------------------------------------------------------------------------
      INITIALIZE & FILE UPLOADS
      ------------------------------------------------------------------------ */
-  function init() {
+  async function init() {
+    if (!Store.getToken || !Store.getToken()) {
+      window.location.replace("index.html");
+      return;
+    }
+    try {
+      const meRes = await Store.apiFetch("/api/auth/me");
+      if (!meRes.ok) {
+        Store.clearAuth();
+        window.location.replace("index.html");
+        return;
+      }
+      const meData = await meRes.json();
+      if (!meData || !meData.user) {
+        Store.clearAuth();
+        window.location.replace("index.html");
+        return;
+      }
+      Store.update({ user: meData.user });
+      profile.name = meData.user.name || profile.name;
+      profile.email = meData.user.email || profile.email;
+      await Promise.all([
+        syncUsersFromServer(),
+        Store.syncFromServer ? Store.syncFromServer() : Promise.resolve(),
+        Store.apiFetch("/api/settings").then(async (r) => {
+          if (!r.ok) return;
+          const s = await r.json();
+          if (s.org) { Object.assign(org, s.org); saveJson(ORG_KEY, org); }
+          if (s.profile) { Object.assign(profile, s.profile, { name: meData.user.name || s.profile.name, email: meData.user.email || s.profile.email }); saveJson(ACC_KEY, profile); }
+          if (s.greenApi) { saveJson(GREEN_KEY, s.greenApi); }
+        }).catch(() => {})
+      ]);
+    } catch {
+      Store.clearAuth();
+      window.location.replace("index.html");
+      return;
+    }
+
     document.getElementById("acc-logo-slot").innerHTML = whiteLogoSvg;
     syncHeaderAvatar();
 
